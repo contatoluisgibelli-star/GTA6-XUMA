@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.0.1";
+        public const string Version = "3.0.2";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -1654,7 +1654,7 @@ namespace Gta6XumaLauncher
             try
             {
                 bool playing = false;
-                try { playing = Process.GetProcessesByName("xuma-runtime").Length > 0; } catch { }
+                try { playing = Process.GetProcessesByName("xuma-runtime").Length > 0 || Process.GetProcessesByName("xuma-runtime-amd").Length > 0; } catch { }
                 string payload = "{\"id\":\"" + _presenceSessionId + "\",\"state\":\"" + (playing ? "playing" : "launcher") + "\"}";
 
                 string resp = await Task.Run(() =>
