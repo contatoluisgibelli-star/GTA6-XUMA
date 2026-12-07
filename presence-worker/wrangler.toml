@@ -1,0 +1,9 @@
+name = "gta6-xuma-presence"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Opcional (recomendado para contagem global entre regioes):
+# Crie um KV namespace chamado PRESENCE_KV na Cloudflare e descomente abaixo:
+# [[kv_namespaces]]
+# binding = "PRESENCE_KV"
+# id = "SEU_KV_NAMESPACE_ID"
