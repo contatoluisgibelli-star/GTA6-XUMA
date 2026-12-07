@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.1.0";
+        public const string Version = "3.1.1";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -1143,6 +1143,7 @@ namespace Gta6XumaLauncher
         public bool EnableXumaModMenu = true;
         public bool SkipPipelineHold = false;
         public string UpdateRepo = AppMeta.DefaultUpdateRepo;
+        public string LastVersion = "";
         public bool SetupCompleted = false;
         public bool WarmupCompleted = false;
         public bool ShowDebugConsole = false;
@@ -1219,6 +1220,7 @@ namespace Gta6XumaLauncher
                         else if (k == "ENABLE_XUMA_MOD_MENU") cfg.EnableXumaModMenu = (v != "0");
                         else if (k == "SKIP_PIPELINE_HOLD") cfg.SkipPipelineHold = (v == "1");
                         else if (k == "UPDATE_REPO") cfg.UpdateRepo = v;
+                    else if (k == "LAST_VERSION") cfg.LastVersion = v;
                         else if (k == "SETUP_DONE") cfg.SetupCompleted = (v == "1");
                         else if (k == "WARMUP_DONE") cfg.WarmupCompleted = (v == "1");
                         else if (k == "DEBUG_CONSOLE") cfg.ShowDebugConsole = (v == "1");
@@ -1286,6 +1288,7 @@ namespace Gta6XumaLauncher
                 sb.AppendLine("ENABLE_XUMA_MOD_MENU=" + (EnableXumaModMenu ? "1" : "0"));
                 sb.AppendLine("SKIP_PIPELINE_HOLD=" + (SkipPipelineHold ? "1" : "0"));
                 sb.AppendLine("UPDATE_REPO=" + (UpdateRepo ?? "").Trim());
+                sb.AppendLine("LAST_VERSION=" + (LastVersion ?? "").Trim());
                 sb.AppendLine("SETUP_DONE=" + (SetupCompleted ? "1" : "0"));
                 sb.AppendLine("WARMUP_DONE=" + (WarmupCompleted ? "1" : "0"));
                 sb.AppendLine("DEBUG_CONSOLE=" + (ShowDebugConsole ? "1" : "0"));
@@ -1655,7 +1658,7 @@ namespace Gta6XumaLauncher
             try
             {
                 bool playing = false;
-                try { playing = Process.GetProcessesByName("xuma-runtime").Length > 0 || Process.GetProcessesByName("xuma-runtime-amd").Length > 0; } catch { }
+                try { playing = Process.GetProcessesByName("larp").Length > 0 || Process.GetProcessesByName("xuma-runtime").Length > 0 || Process.GetProcessesByName("xuma-runtime-amd").Length > 0; } catch { }
                 string payload = "{\"id\":\"" + _presenceSessionId + "\",\"state\":\"" + (playing ? "playing" : "launcher") + "\"}";
 
                 string resp = await Task.Run(() =>
@@ -1706,8 +1709,8 @@ namespace Gta6XumaLauncher
         {
             string[] candidates = new[]
             {
-                System.IO.Path.Combine(dir, "xuma-runtime.exe"),
                 System.IO.Path.Combine(dir, "larp.exe"),
+                System.IO.Path.Combine(dir, "xuma-runtime.exe"),
             };
             foreach (var c in candidates)
             {
@@ -3381,6 +3384,18 @@ namespace Gta6XumaLauncher
             };
             utilRow.Children.Add(upstreamBtn);
 
+            var clearCacheBtn = new Button
+            {
+                Height = 32,
+                Padding = new Thickness(12, 0, 12, 0),
+                Margin = new Thickness(0, 0, 8, 6),
+                Cursor = Cursors.Hand,
+                Content = new TextBlock { Text = "🗑 LIMPAR CACHE", Foreground = BrushHex("#FDE68A"), FontSize = 11, FontWeight = FontWeights.SemiBold }
+            };
+            clearCacheBtn.Template = MakeRoundedButtonTemplate(6, "#332810", "#4A3A16", "#241C0B");
+            clearCacheBtn.Click += (s, e) => ClearShaderCacheWithConfirm(false);
+            utilRow.Children.Add(clearCacheBtn);
+
             var resetPresetBtn = new Button
             {
                 Height = 32,
@@ -4284,6 +4299,17 @@ namespace Gta6XumaLauncher
                 UpdateActiveProfileBanner();
             }
 
+            if (_cfg.SetupCompleted && !string.Equals(_cfg.LastVersion, AppMeta.Version, StringComparison.OrdinalIgnoreCase))
+            {
+                string prevVer = _cfg.LastVersion;
+                _cfg.LastVersion = AppMeta.Version;
+                _cfg.Save();
+                if (!string.IsNullOrEmpty(prevVer))
+                {
+                    ClearShaderCacheWithConfirm(true);
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(_cfg.UpdateRepo))
             {
                 await CheckForUpdatesAsync(false);
@@ -5162,6 +5188,55 @@ namespace Gta6XumaLauncher
         private int RecommendedShaderHeapMb()
         {
             return 2048;
+        }
+
+        private void ClearShaderCacheWithConfirm(bool fromUpdate)
+        {
+            if (_isRunningGame || _isWarming)
+            {
+                MessageBox.Show("Feche o jogo ou aguarde o Warm-Up terminar antes de limpar o cache de shaders.", "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            string cacheDir = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-cache");
+            bool hasFiles = Directory.Exists(cacheDir) && Directory.EnumerateFileSystemEntries(cacheDir).Any();
+            if (fromUpdate && !hasFiles) return;
+
+            string msg = fromUpdate
+                ? string.Format(
+                    "GTA6-XUMA foi atualizado para v{0}!\n\n" +
+                    "Após uma atualização de motor/shaders, recomenda-se limpar o cache antigo de shaders para evitar travamentos ou erro 0x887A0005.\n\n" +
+                    "• Seus saves e configurações (larp-data) NÃO são apagados.\n" +
+                    "• Na próxima abertura o jogo recompilará os shaders novos automaticamente.\n\n" +
+                    "Deseja limpar o cache de shaders agora?", AppMeta.Version)
+                : "Deseja limpar o cache de shaders agora?\n\n" +
+                  "• Pasta: " + cacheDir + "\n" +
+                  "• Seus saves e contas Xbox (larp-data) ficam 100% intactos.\n" +
+                  "• Recomendado após atualizar o Launcher, trocar de placa de vídeo ou atualizar drivers.";
+
+            var res = MessageBox.Show(msg, "GTA6-XUMA — Limpeza de Cache de Shaders", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (res != MessageBoxResult.Yes) return;
+
+            try
+            {
+                long freedBytes = 0;
+                if (Directory.Exists(cacheDir))
+                {
+                    foreach (var f in Directory.GetFiles(cacheDir, "*", SearchOption.AllDirectories))
+                    {
+                        try { freedBytes += new FileInfo(f).Length; } catch { }
+                    }
+                    Directory.Delete(cacheDir, true);
+                }
+                Directory.CreateDirectory(cacheDir);
+                RefreshReadinessCards();
+                MessageBox.Show(
+                    string.Format("Cache de shaders limpo com sucesso ({0:0.0} MB liberados)!\nSeus saves foram preservados.", freedBytes / (1024.0 * 1024.0)),
+                    "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Não foi possível limpar o cache completamente:\n" + ex.Message, "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private int QueryNvidiaShaderHeapMb()
@@ -6123,9 +6198,12 @@ namespace Gta6XumaLauncher
             if (Directory.Exists(dlssDir))
             {
                 psi.EnvironmentVariables["LARP_DLSS_PATH"] = dlssDir;
-                string slDir = System.IO.Path.Combine(exeDir, "streamline");
-                if (File.Exists(System.IO.Path.Combine(slDir, "sl.interposer.dll")))
-                    psi.EnvironmentVariables["LARP_STREAMLINE_DIR"] = slDir;
+                if (vramRounded >= 12)
+                {
+                    string slDir = System.IO.Path.Combine(exeDir, "streamline");
+                    if (File.Exists(System.IO.Path.Combine(slDir, "sl.interposer.dll")))
+                        psi.EnvironmentVariables["LARP_STREAMLINE_DIR"] = slDir;
+                }
             }
             string fsrDir = System.IO.Path.Combine(exeDir, "fsr");
             if (Directory.Exists(fsrDir))
@@ -6138,25 +6216,18 @@ namespace Gta6XumaLauncher
             psi.EnvironmentVariables["LARP_CONTROLS"] = ctrlVal;
             psi.EnvironmentVariables["LARP_PROMPTS"] = promptsVal;
 
-            // Memory, audio & stutter-free defaults
-            psi.EnvironmentVariables["LARP_D3D12_DRED"] = "1";
+            // Clean LarpCity v1.2.4 official defaults (avoid experimental FG_HUDLESS / FG_PACE_MADE 0x887A0005 crashes)
             if (IsAmdGpu())
             {
-                // Match official larp-amd 4.5.1 safe defaults (fixes amdxc64.dll + RX 9070 XT startup crash)
+                psi.EnvironmentVariables["LARP_D3D12_DRED"] = "1";
                 psi.EnvironmentVariables["LARP_FG_HUDLESS"] = "0";
                 psi.EnvironmentVariables["LARP_FSR_FG_VERSION"] = "3.1";
             }
             else
             {
-                psi.EnvironmentVariables["LARP_KEEP_DRAWN_PIPELINES"] = "1";
-                psi.EnvironmentVariables["LARP_AUDIO_LOCK"] = "1";
+                if (_cfg.ShowDebugConsole)
+                    psi.EnvironmentVariables["LARP_D3D12_DRED"] = "1";
                 psi.EnvironmentVariables["LARP_DS_TRIGGERS"] = "1";
-                psi.EnvironmentVariables["LARP_FG_PACE_MADE"] = "1";
-                if (IsNvidiaGpu())
-                {
-                    psi.EnvironmentVariables["LARP_FG_HUDLESS"] = "1";
-                    psi.EnvironmentVariables["LARP_REFLEX"] = "on";
-                }
             }
             psi.EnvironmentVariables["LARP_SKIP_INTRO"] = "1";
             psi.EnvironmentVariables["LARP_GAMERTAG"] = LauncherConfig.SanitizeGamertag(_cfg.PlayerName);

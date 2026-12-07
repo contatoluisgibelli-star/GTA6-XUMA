@@ -34,7 +34,7 @@ if (-not [string]::IsNullOrWhiteSpace($PrebuiltLauncherExe) -and (Test-Path $Pre
 }
 
 # Verify required runtime files (NEVER include game_scarlett_master.exe or .rpf!)
-$requiredFiles = @("xuma-runtime.exe", "xuma-runtime-amd.exe", "LEIA-ME.txt")
+$requiredFiles = @("larp.exe", "xuma-runtime-amd.exe", "LEIA-ME.txt")
 foreach ($f in $requiredFiles) {
     $p = Join-Path $distDir $f
     if (-not (Test-Path $p)) {

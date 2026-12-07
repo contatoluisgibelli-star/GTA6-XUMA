@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/contatoluisgibelli-star/GTA6-XUMA/releases/latest">
-    <img src="https://img.shields.io/badge/Baixar-GTA6--XUMA%20v3.1.0-22C55E?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar GTA6-XUMA para Windows" height="40">
+    <img src="https://img.shields.io/badge/Baixar-GTA6--XUMA%20v3.1.1-22C55E?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar GTA6-XUMA para Windows" height="40">
   </a>
   <br><br>
   <a href="https://github.com/contatoluisgibelli-star/GTA6-XUMA/releases">
