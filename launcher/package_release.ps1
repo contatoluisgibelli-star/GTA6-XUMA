@@ -42,7 +42,7 @@ foreach ($f in $requiredFiles) {
     }
 }
 
-$requiredDirs = @("D3D12", "shader-replace", "streamline")
+$requiredDirs = @("D3D12", "shader-replace", "shader-replace-amd", "fsr", "streamline")
 foreach ($d in $requiredDirs) {
     $p = Join-Path $distDir $d
     if (-not (Test-Path $p)) {

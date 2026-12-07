@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.0.2";
+        public const string Version = "3.0.3";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -1227,7 +1227,8 @@ namespace Gta6XumaLauncher
             }
             catch { }
 
-            if (string.IsNullOrWhiteSpace(cfg.UpdateRepo) && !string.IsNullOrWhiteSpace(AppMeta.DefaultUpdateRepo))
+            if (string.IsNullOrWhiteSpace(cfg.UpdateRepo) ||
+                string.Equals(cfg.UpdateRepo.Trim().Trim('/'), "yonsko-xuma/GTA6-XUMA", StringComparison.OrdinalIgnoreCase))
             {
                 cfg.UpdateRepo = AppMeta.DefaultUpdateRepo;
             }
@@ -6045,7 +6046,10 @@ namespace Gta6XumaLauncher
             psi.EnvironmentVariables["LARP_GAME_DIR"] = gameDir;
             psi.EnvironmentVariables["LARP_CACHE_DIR"] = larpCache;
             psi.EnvironmentVariables["LARP_DATA_DIR"] = larpData;
-            string shaderReplaceDir = System.IO.Path.Combine(exeDir, "shader-replace");
+            string amdShaderDir = System.IO.Path.Combine(exeDir, "shader-replace-amd");
+            string shaderReplaceDir = (IsAmdGpu() && Directory.Exists(amdShaderDir))
+                ? amdShaderDir
+                : System.IO.Path.Combine(exeDir, "shader-replace");
             if (Directory.Exists(shaderReplaceDir))
                 psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = shaderReplaceDir;
 
@@ -6072,17 +6076,17 @@ namespace Gta6XumaLauncher
             psi.EnvironmentVariables["LARP_KEEP_DRAWN_PIPELINES"] = "1";
             psi.EnvironmentVariables["LARP_AUDIO_LOCK"] = "1";
             psi.EnvironmentVariables["LARP_DS_TRIGGERS"] = "1";
-            psi.EnvironmentVariables["LARP_FG_HUDLESS"] = "1";
             psi.EnvironmentVariables["LARP_FG_PACE_MADE"] = "1";
             psi.EnvironmentVariables["LARP_D3D12_DRED"] = "1";
             if (IsAmdGpu())
             {
-                psi.EnvironmentVariables["LARP_HEAP_FIRST_LANE"] = "1";
-                psi.EnvironmentVariables["LARP_COMPILER_GUARD"] = "1";
-                psi.EnvironmentVariables["LARP_ANTILAG2"] = "1";
+                // Match official larp-amd 4.5.1 safe defaults (fixes amdxc64.dll + RX 9070 XT FSR 4.0 crash)
+                psi.EnvironmentVariables["LARP_FG_HUDLESS"] = "0";
+                psi.EnvironmentVariables["LARP_FSR_FG_VERSION"] = "3.1";
             }
             else if (IsNvidiaGpu())
             {
+                psi.EnvironmentVariables["LARP_FG_HUDLESS"] = "1";
                 psi.EnvironmentVariables["LARP_REFLEX"] = "on";
             }
             psi.EnvironmentVariables["LARP_SKIP_INTRO"] = "1";
