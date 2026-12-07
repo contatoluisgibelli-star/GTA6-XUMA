@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.2.1";
+        public const string Version = "3.2.2";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -6948,6 +6948,7 @@ namespace Gta6XumaLauncher
         }
     }
 }
+
 
 
 
