@@ -46,11 +46,17 @@ const N_MODEL_RELEASE: u64 = 0xD742_B065_B526_9106;
 const N_COLLISION_REQUEST: u64 = 0xAF2E_76B0_7C57_28E9;
 const N_GIVE_WEAPON_COLLECTION: u64 = 0x338D_A2FB_7665_FB50;
 const N_SET_CURRENT_PED_WEAPON: u64 = 0xAB68_83F3_5209_6D4D;
+const N_HAS_PED_GOT_WEAPON: u64 = 0x770B_D743_7213_4FD0;
+const N_SET_INFINITE_AMMO: u64 = 0x4943_58BE_0455_E1F9;
 const N_GET_SECONDARY_PLAYER_PED: u64 = 0xDA47_D31E_9BE2_9968;
 const N_ENTITY_MODEL: u64 = 0x6DEF_2C9A_2589_560C;
 const N_CREATE_PED: u64 = 0xC3A8_018F_37C8_3A00;
 const N_DELETE_ENTITY: u64 = 0x18DF_83E9_A16B_15F6;
 const VEHICLE_SPAWN_SUBMIT_RVA: usize = 0x04AB_E250;
+const WEAPON_INVALID_TX_RVA: usize = 0x0AB3_CD80;
+const WEAPON_RESOLVE_PED_RVA: usize = 0x0526_E340;
+const WEAPON_GET_INVENTORY_RVA: usize = 0x004D_D470;
+const WEAPON_SUBMIT_RVA: usize = 0x02EE_4C60;
 
 pub const VEHICLE_PRESETS: [(&str, u64); 12] = [
     ("Invetero Coquette D10 (Super)", 0x96F7_9E5E_3405_B7E9),
@@ -95,6 +101,26 @@ struct VehicleSpawnRequest {
 }
 
 const _: () = assert!(std::mem::size_of::<VehicleSpawnRequest>() == 0xC0);
+
+#[repr(C, align(16))]
+struct WeaponInventoryRequest {
+    reserved: [u8; 0x28],
+    inventory_slot_override: u64,
+    context: [u8; 0x34],
+    weapon: u32,
+    source_context: u32,
+    source_inventory: u32,
+    reason: u32,
+    ammo_quantity: u32,
+    slot_key: u32,
+    reserved_after_slot: u32,
+    flags: [u8; 8],
+}
+
+const _: () = assert!(std::mem::size_of::<WeaponInventoryRequest>() == 0x90);
+const _: () = assert!(std::mem::offset_of!(WeaponInventoryRequest, weapon) == 0x64);
+const _: () = assert!(std::mem::offset_of!(WeaponInventoryRequest, reason) == 0x70);
+const _: () = assert!(std::mem::offset_of!(WeaponInventoryRequest, flags) == 0x80);
 
 const fn joaat(s: &str) -> u32 {
     let bytes = s.as_bytes();
@@ -291,6 +317,15 @@ struct SpawnJob {
 }
 
 static PENDING_SPAWN: LazyLock<Mutex<Option<SpawnJob>>> = LazyLock::new(|| Mutex::new(None));
+
+#[derive(Clone, Debug)]
+struct WeaponJob {
+    hash: u32,
+    name: &'static str,
+    ticks: u32,
+}
+
+static PENDING_WEAPON: LazyLock<Mutex<Option<WeaponJob>>> = LazyLock::new(|| Mutex::new(None));
 static SPAWNED_PEDS: LazyLock<Mutex<Vec<ScrGuid>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 static GOD_MODE: AtomicBool = AtomicBool::new(false);
@@ -298,6 +333,7 @@ static GOD_NEEDS_RESTORE: AtomicBool = AtomicBool::new(false);
 static NEVER_WANTED: AtomicBool = AtomicBool::new(false);
 static NEVER_WANTED_NEEDS_RESTORE: AtomicBool = AtomicBool::new(false);
 static INFINITE_AMMO: AtomicBool = AtomicBool::new(false);
+static INFINITE_AMMO_NEEDS_RESTORE: AtomicBool = AtomicBool::new(false);
 static VEH_GOD_MODE: AtomicBool = AtomicBool::new(false);
 static CLOCK_PAUSED: AtomicBool = AtomicBool::new(false);
 static CLOCK_IDX: AtomicUsize = AtomicUsize::new(1);
@@ -387,6 +423,7 @@ pub fn set_infinite_ammo(on: bool) -> String {
     if on {
         "Munição Infinita ATIVADA.".to_owned()
     } else {
+        INFINITE_AMMO_NEEDS_RESTORE.store(true, Ordering::Release);
         "Munição Infinita DESATIVADA.".to_owned()
     }
 }
@@ -890,21 +927,27 @@ unsafe fn run_action(action: Action, ped: ScrGuid) {
             set_status(format!("Pacote de armas aplicado: {name}!"));
         }
         Action::EquipWeapon(hash, name) => {
-            let mut ctx = CallContext::new();
-            ctx.init_ptrs();
-            ctx.push_guid(ped);
-            ctx.push_u64(hash as u64);
-            ctx.push_bool(true);
-            unsafe {
-                let _ = invoke(N_SET_CURRENT_PED_WEAPON, &mut ctx);
+            let already_owned = unsafe { owns_weapon(ped, hash) };
+            let submitted = unsafe { submit_weapon_acquisition(ped, hash, 250) };
+            if already_owned {
+                unsafe { select_weapon(ped, hash) };
+                let mut rctx = CallContext::new();
+                rctx.init_ptrs();
+                rctx.push_guid(ped);
+                unsafe {
+                    let _ = invoke(N_REFILL_AMMO_CURRENT_WEAPON, &mut rctx);
+                }
+                set_status(format!("Arma equipada + munição cheia: {name}!"));
+            } else if submitted {
+                if let Ok(mut guard) = PENDING_WEAPON.lock() {
+                    *guard = Some(WeaponJob { hash, name, ticks: 0 });
+                }
+                set_status(format!("Entregando arma no inventário: {name}..."));
+            } else {
+                // Fallback: try equipping anyway in case it's already accessible
+                unsafe { select_weapon(ped, hash) };
+                set_status(format!("Não foi possível entregar {name} neste momento."));
             }
-            let mut rctx = CallContext::new();
-            rctx.init_ptrs();
-            rctx.push_guid(ped);
-            unsafe {
-                let _ = invoke(N_REFILL_AMMO_CURRENT_WEAPON, &mut rctx);
-            }
-            set_status(format!("Arma equipada + munição cheia: {name}!"));
         }
         Action::RefillAmmo => {
             let mut rctx = CallContext::new();
@@ -999,6 +1042,84 @@ unsafe fn run_action(action: Action, ped: ScrGuid) {
     }
 }
 
+unsafe fn owns_weapon(ped: ScrGuid, weapon: u32) -> bool {
+    let mut ctx = CallContext::new();
+    ctx.init_ptrs();
+    ctx.push_guid(ped);
+    ctx.push_u64(weapon as u64);
+    ctx.push_i32(0);
+    ctx.push_bool(false);
+    (unsafe { invoke(N_HAS_PED_GOT_WEAPON, &mut ctx) }) && ctx.ret_bool()
+}
+
+unsafe fn select_weapon(ped: ScrGuid, weapon: u32) {
+    let mut ctx = CallContext::new();
+    ctx.init_ptrs();
+    ctx.push_guid(ped);
+    ctx.push_u64(weapon as u64);
+    ctx.push_bool(true);
+    ctx.push_i32(0);
+    ctx.push_bool(false);
+    ctx.push_bool(false);
+    ctx.push_i32(4);
+    unsafe {
+        let _ = invoke(N_SET_CURRENT_PED_WEAPON, &mut ctx);
+    }
+}
+
+unsafe fn submit_weapon_acquisition(ped: ScrGuid, weapon: u32, ammo_quantity: u32) -> bool {
+    let base = IMAGE_BASE.load(Ordering::Acquire);
+    if base == 0 || ped.low == 0 {
+        return false;
+    }
+    let invalid = unsafe { *((base + WEAPON_INVALID_TX_RVA) as *const u32) };
+    let resolve_ped: unsafe extern "C" fn(*const ScrGuid) -> *mut std::ffi::c_void =
+        unsafe { std::mem::transmute(base + WEAPON_RESOLVE_PED_RVA) };
+    let get_inventory: unsafe extern "C" fn(u32) -> *mut std::ffi::c_void =
+        unsafe { std::mem::transmute(base + WEAPON_GET_INVENTORY_RVA) };
+    let submit: unsafe extern "C" fn(
+        *mut std::ffi::c_void,
+        *mut u32,
+        *mut WeaponInventoryRequest,
+        *mut std::ffi::c_void,
+    ) = unsafe { std::mem::transmute(base + WEAPON_SUBMIT_RVA) };
+
+    let entity = unsafe { resolve_ped(&ped as *const ScrGuid) } as usize;
+    if entity == 0 {
+        return false;
+    }
+    let entity_id = unsafe { *((entity + 0x9C) as *const u32) };
+    let inventory = unsafe { get_inventory(entity_id) } as usize;
+    if inventory == 0 {
+        return false;
+    }
+
+    let mut request = WeaponInventoryRequest {
+        reserved: [0u8; 0x28],
+        inventory_slot_override: 0x0000_0001_0000_0001u64,
+        context: [0u8; 0x34],
+        weapon,
+        source_context: 0,
+        source_inventory: 0,
+        reason: 0xE519_1663u32,
+        ammo_quantity,
+        slot_key: 0xA121_2100u32,
+        reserved_after_slot: 0,
+        flags: [0u8; 8],
+    };
+    let mut callback = [0u64; 16];
+    let mut transaction = invalid;
+    unsafe {
+        submit(
+            (inventory + 0x190) as *mut std::ffi::c_void,
+            &mut transaction as *mut u32,
+            &mut request as *mut WeaponInventoryRequest,
+            callback.as_mut_ptr() as *mut std::ffi::c_void,
+        );
+    }
+    transaction != invalid
+}
+
 unsafe extern "C" fn on_script_tick(_regs: *mut Regs) {
     if !READY.load(Ordering::Acquire) {
         return;
@@ -1006,16 +1127,18 @@ unsafe extern "C" fn on_script_tick(_regs: *mut Regs) {
 
     let has_actions = QUEUE.lock().map(|q| !q.is_empty()).unwrap_or(false);
     let has_spawn = PENDING_SPAWN.lock().map(|s| s.is_some()).unwrap_or(false);
+    let has_weapon = PENDING_WEAPON.lock().map(|w| w.is_some()).unwrap_or(false);
     let tick = TICK_COUNTER.fetch_add(1, Ordering::Relaxed);
     let do_periodic = (tick % 12) == 0;
     let needs_restore = GOD_NEEDS_RESTORE.load(Ordering::Acquire)
-        || NEVER_WANTED_NEEDS_RESTORE.load(Ordering::Acquire);
+        || NEVER_WANTED_NEEDS_RESTORE.load(Ordering::Acquire)
+        || INFINITE_AMMO_NEEDS_RESTORE.load(Ordering::Acquire);
     let any_toggle = GOD_MODE.load(Ordering::Relaxed)
         || NEVER_WANTED.load(Ordering::Relaxed)
         || INFINITE_AMMO.load(Ordering::Relaxed)
         || VEH_GOD_MODE.load(Ordering::Relaxed);
 
-    if !has_actions && !has_spawn && !needs_restore && !(do_periodic && any_toggle) {
+    if !has_actions && !has_spawn && !has_weapon && !needs_restore && !(do_periodic && any_toggle) {
         return;
     }
 
@@ -1029,6 +1152,27 @@ unsafe extern "C" fn on_script_tick(_regs: *mut Regs) {
         // Drain queued one-shot actions
         while let Some(action) = QUEUE.lock().ok().and_then(|mut q| q.pop_front()) {
             run_action(action, ped);
+        }
+
+        // Advance pending weapon acquisition job (wait for inventory tx -> auto-equip + refill)
+        if let Ok(mut guard) = PENDING_WEAPON.lock() {
+            if let Some(job) = guard.as_mut() {
+                job.ticks += 1;
+                if owns_weapon(ped, job.hash) {
+                    select_weapon(ped, job.hash);
+                    let mut rctx = CallContext::new();
+                    rctx.init_ptrs();
+                    rctx.push_guid(ped);
+                    let _ = invoke(N_REFILL_AMMO_CURRENT_WEAPON, &mut rctx);
+                    let name = job.name;
+                    *guard = None;
+                    set_status(format!("Arma entregue e equipada: {name}!"));
+                } else if job.ticks > 180 {
+                    let name = job.name;
+                    *guard = None;
+                    set_status(format!("Arma solicitada ({name}) — verifique a roda de armas."));
+                }
+            }
         }
 
         // Advance pending vehicle spawn job (request model -> wait loaded -> submit)
@@ -1168,6 +1312,14 @@ unsafe extern "C" fn on_script_tick(_regs: *mut Regs) {
             let _ = invoke(N_SET_MAX_WANTED_LEVEL, &mut c);
         }
 
+        if INFINITE_AMMO_NEEDS_RESTORE.swap(false, Ordering::AcqRel) {
+            let mut c = CallContext::new();
+            c.init_ptrs();
+            c.push_guid(ped);
+            c.push_bool(false);
+            let _ = invoke(N_SET_INFINITE_AMMO, &mut c);
+        }
+
         if do_periodic {
             if GOD_MODE.load(Ordering::Relaxed) {
                 let mut c1 = CallContext::new();
@@ -1209,6 +1361,12 @@ unsafe extern "C" fn on_script_tick(_regs: *mut Regs) {
             }
 
             if INFINITE_AMMO.load(Ordering::Relaxed) {
+                let mut inf = CallContext::new();
+                inf.init_ptrs();
+                inf.push_guid(ped);
+                inf.push_bool(true);
+                let _ = invoke(N_SET_INFINITE_AMMO, &mut inf);
+
                 let mut a = CallContext::new();
                 a.init_ptrs();
                 a.push_guid(ped);

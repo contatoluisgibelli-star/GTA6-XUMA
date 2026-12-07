@@ -5171,6 +5171,33 @@ impl<'a> Lower<'a> {
         self.s.m.cmp(c, pred::IUGT, abs, inf)
     }
 
+    /// Replaces NaN and ±Inf with +0.0 using integer bit tests so host
+    /// drivers cannot fold the guard away under fast-math.
+    fn sanitize_finite_f32(&mut self, f: V) -> V {
+        let c = self.cur;
+        let bits = self.as_int(f);
+        let mask = self.s.m.i32(0x7FFF_FFFF);
+        let abs = self.s.m.bin(c, Bin::And, bits, mask);
+        let max_finite = self.s.m.i32(0x7F7F_FFFF);
+        let bad = self.s.m.cmp(c, pred::IUGT, abs, max_finite);
+        let zero = self.s.m.f32(0);
+        self.s.m.select(c, bad, zero, f)
+    }
+
+    /// Replaces NaN, ±Inf, and FP16-overflowing magnitudes (> 65000.0) with +0.0
+    /// on pixel shader float color exports to prevent HDR/bloom fireflies.
+    fn sanitize_hdr_f32(&mut self, f: V) -> V {
+        let c = self.cur;
+        let bits = self.as_int(f);
+        let mask = self.s.m.i32(0x7FFF_FFFF);
+        let abs = self.s.m.bin(c, Bin::And, bits, mask);
+        // 0x477D_E800 = 65000.0f32.to_bits() (safely below FP16 max 65504.0).
+        let limit = self.s.m.i32(0x477D_E800);
+        let bad = self.s.m.cmp(c, pred::IUGT, abs, limit);
+        let zero = self.s.m.f32(0);
+        self.s.m.select(c, bad, zero, f)
+    }
+
     /// The median of three. With a NaN among them the hardware gives the
     /// minimum of the three instead (the host's minimum skips NaNs, so that
     /// is the smallest number among them).
@@ -12998,7 +13025,7 @@ impl<'a> Lower<'a> {
                 // d16: two f16 channels per VGPR, low half first.
                 let r = if *d16 { k / 2 } else { k };
                 let v = inst.read(Reg::V(reg + r)).ok_or("image store data")?;
-                vals.push(if *d16 {
+                let raw_val = if *d16 {
                     let mut x = self.i32_of(v)?;
                     if k % 2 == 1 {
                         let k16 = self.s.m.i32(16);
@@ -13009,7 +13036,8 @@ impl<'a> Lower<'a> {
                         .op(self.cur, "legacyF16ToF32", Attr::ReadNone, f32t, 131, &[x])
                 } else {
                     self.float_of(v)?
-                });
+                };
+                vals.push(self.sanitize_finite_f32(raw_val));
             }
             let h = self.handle(site, src, false, props)?;
             let at = self.begin_guarded(guard);
@@ -14522,13 +14550,20 @@ impl<'a> Lower<'a> {
             }
             let el = &mut elements(self, primitive)[id];
             el.usage |= 1 << col;
-            let (suffix, x) = match el.comp {
-                9 if half.is_some() => (".f32", self.as_float(x)),
+            let comp = el.comp;
+            let is_color = matches!(e.target, Target::Color(_));
+            let (suffix, x) = match comp {
+                9 if half.is_some() => {
+                    let f = self.as_float(x);
+                    let f = if is_color { self.sanitize_hdr_f32(f) } else { f };
+                    (".f32", f)
+                }
                 9 => {
                     let f = match self.floats.get(&value) {
                         Some(&f) => f,
                         None => self.as_float(x),
                     };
+                    let f = if is_color { self.sanitize_hdr_f32(f) } else { f };
                     (".f32", f)
                 }
                 _ => (".i32", x),
