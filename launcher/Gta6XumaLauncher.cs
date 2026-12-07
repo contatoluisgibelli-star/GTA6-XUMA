@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.0.0";
+        public const string Version = "3.0.1";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -5889,48 +5889,85 @@ namespace Gta6XumaLauncher
                     "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            if (!File.Exists(_victoryExe))
+            string dlssDir = System.IO.Path.Combine(_engineDir, "dlss");
+            Directory.CreateDirectory(dlssDir);
+
+            var files = new[]
             {
-                MessageBox.Show("Arquivo xuma-runtime.exe não encontrado na pasta do launcher.", "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-            bool installFsrOnly = IsDlssInstalled() && _hwReport != null && _hwReport.NeedsFsr3 && !IsFsrInstalled();
-            string subCmd = installFsrOnly ? "get-fsr" : "get-dlss";
-            string title = installFsrOnly
-                ? "Baixando AMD FSR 3 Frame Generation SDK (RTX 20/30)..."
-                : "Baixando NVIDIA DLSS / Frame Generation SDK...";
-            string sub = installFsrOnly
-                ? "Conectando ao pacote oficial do AMD FidelityFX FSR 3..."
-                : "Conectando ao repositório oficial da NVIDIA...";
+                new { Name = "nvngx_dlss.dll", Url = "https://raw.githubusercontent.com/NVIDIA/DLSS/main/lib/Windows_x86_64/rel/nvngx_dlss.dll" },
+                new { Name = "nvngx_dlssg.dll", Url = "https://raw.githubusercontent.com/NVIDIA/DLSS/main/lib/Windows_x86_64/rel/nvngx_dlssg.dll" },
+                new { Name = "nvngx_dlssd.dll", Url = "https://raw.githubusercontent.com/NVIDIA/DLSS/main/lib/Windows_x86_64/rel/nvngx_dlssd.dll" }
+            };
+
             _isDownloadingSdk = true;
             SetButtonsEnabled(false);
-            ShowProgress(title, sub, true, true);
+            ShowProgress("Baixando NVIDIA DLSS / Frame Generation SDK...", "Conectando ao repositório oficial NVIDIA/DLSS...", false, false);
             try
             {
-                var psi = new ProcessStartInfo
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
+                int idx = 0;
+                foreach (var f in files)
                 {
-                    FileName = _victoryExe,
-                    Arguments = subCmd,
-                    WorkingDirectory = System.IO.Path.GetDirectoryName(_victoryExe),
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                var proc = Process.Start(psi);
-                _activeProcess = proc;
-                proc.OutputDataReceived += (s, e) =>
-                {
-                    if (!string.IsNullOrWhiteSpace(e.Data))
-                        Dispatcher.BeginInvoke(new Action(() => _statusSub.Text = e.Data.Trim()));
-                };
-                proc.BeginOutputReadLine();
-                await Task.Run(() => proc.WaitForExit());
-                _activeProcess = null;
+                    idx++;
+                    string dst = System.IO.Path.Combine(dlssDir, f.Name);
+                    if (File.Exists(dst) && new FileInfo(dst).Length > 1024 * 1024)
+                    {
+                        continue;
+                    }
+                    string tmp = dst + ".tmp";
+                    int fileIdx = idx;
+                    string fileName = f.Name;
+                    string fileUrl = f.Url;
+                    await Task.Run(() =>
+                    {
+                        var req = (HttpWebRequest)WebRequest.Create(fileUrl);
+                        req.UserAgent = "GTA6-XUMA/" + AppMeta.Version;
+                        req.Timeout = 30000;
+                        req.ReadWriteTimeout = 30000;
+                        using (var resp = (HttpWebResponse)req.GetResponse())
+                        using (var net = resp.GetResponseStream())
+                        using (var fs = File.Create(tmp))
+                        {
+                            long total = resp.ContentLength;
+                            byte[] buf = new byte[65536];
+                            long readTotal = 0;
+                            int n;
+                            long lastTick = 0;
+                            while ((n = net.Read(buf, 0, buf.Length)) > 0)
+                            {
+                                fs.Write(buf, 0, n);
+                                readTotal += n;
+                                long nowTick = Environment.TickCount;
+                                if (nowTick - lastTick >= 120)
+                                {
+                                    lastTick = nowTick;
+                                    double pct = total > 0 ? Math.Min(100.0, (readTotal * 100.0) / total) : 0;
+                                    string statusLine = string.Format(
+                                        CultureInfo.InvariantCulture,
+                                        "[{0}/{1}] Baixando {2} — {3:0.0} MB{4}",
+                                        fileIdx, files.Length, fileName,
+                                        readTotal / (1024.0 * 1024.0),
+                                        total > 0 ? string.Format(CultureInfo.InvariantCulture, " / {0:0.0} MB ({1:0}%)", total / (1024.0 * 1024.0), pct) : "");
+                                    Dispatcher.BeginInvoke(new Action(() =>
+                                    {
+                                        _statusSub.Text = statusLine;
+                                        if (total > 0 && _progressBar != null) _progressBar.Value = pct;
+                                    }));
+                                }
+                            }
+                        }
+                        if (File.Exists(dst)) File.Delete(dst);
+                        File.Move(tmp, dst);
+                    });
+                }
+
+                MessageBox.Show(
+                    "NVIDIA DLSS + Frame Generation SDK instalado com sucesso em:\n" + dlssDir,
+                    "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Erro ao baixar SDK (" + subCmd + "): " + ex.Message, "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Erro ao baixar NVIDIA DLSS SDK:\n" + ex.Message, "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
@@ -6762,5 +6799,6 @@ namespace Gta6XumaLauncher
         }
     }
 }
+
 
 
