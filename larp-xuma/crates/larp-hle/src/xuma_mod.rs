@@ -10,9 +10,9 @@ use std::sync::Mutex;
 
 use larp_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
 
-const COLUMNS: u16 = 62;
-const TAB_COUNT: usize = 4;
-const TAB_NAMES: [&str; TAB_COUNT] = ["JOGADOR", "TELEPORTE", "MUNDO", "MODS / ECS"];
+const COLUMNS: u16 = 66;
+const TAB_COUNT: usize = 5;
+const TAB_NAMES: [&str; TAB_COUNT] = ["JOGADOR", "TELEPORTE", "VEÍCULOS", "MUNDO", "MODS"];
 
 pub const TOGGLE: u32 = 1 << 0;
 pub const UP: u32 = 1 << 1;
@@ -106,17 +106,17 @@ fn save_slots(s: &State) {
 
 fn tab_len(tab: usize) -> usize {
     match tab {
-        0 => 7, // Jogador (God Mode, Curar, FPS, Camera, 3 Slots)
-        1 => 6, // Teleporte (Waypoint, Subir, Descer, 3 Slots)
-        2 => 3, // Mundo
-        _ => 4, // Mods / ECS
+        0 => 10,                                       // Jogador
+        1 => 6,                                        // Teleporte
+        2 => crate::xuma_natives::VEHICLE_PRESETS.len(), // Veículos (12 modelos)
+        3 => 9,                                        // Mundo
+        _ => 4,                                        // Mods
     }
 }
 
 /// Called from `gameinput` with the current menu action bitmask.
 /// Returns `true` when the XUMA Mod Menu is open (title input should be suppressed).
 pub fn step(actions: u32) -> bool {
-    crate::vehicle::tick_god_mode();
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let pressed = actions & !s.held;
     s.held = actions;
@@ -142,6 +142,10 @@ pub fn step(actions: u32) -> bool {
     }
 
     let mut dirty = false;
+    if let Some(msg) = crate::xuma_natives::take_status() {
+        s.note = Some(msg);
+        dirty = true;
+    }
     if pressed & BACK != 0 {
         s.open = false;
         overlay::hide();
@@ -179,16 +183,28 @@ fn activate(s: &mut State) {
     match (s.tab, row) {
         // Tab 0: JOGADOR
         (0, 0) => {
-            let next = !crate::vehicle::god_mode_on();
-            s.note = Some(crate::vehicle::set_god_mode(next));
+            let next = !crate::xuma_natives::god_mode_on();
+            s.note = Some(crate::xuma_natives::set_god_mode(next));
         }
         (0, 1) => {
-            s.note = Some(match crate::vehicle::find_or_heal_health(true) {
-                Some((cid, off, hp)) => format!("Vida restaurada para {hp:.0} (comp 0x{cid:02X}+0x{off:X})!"),
-                None => "Não foi possível localizar HP no ECS (entre no mundo primeiro).".to_owned(),
-            });
+            s.note = Some(crate::xuma_natives::request_heal());
         }
         (0, 2) => {
+            let next = !crate::xuma_natives::never_wanted_on();
+            s.note = Some(crate::xuma_natives::set_never_wanted(next));
+        }
+        (0, 3) => {
+            s.note = Some(crate::xuma_natives::request_clear_wanted());
+        }
+        (0, 4) => {
+            let next = !crate::xuma_natives::infinite_ammo_on();
+            s.note = Some(crate::xuma_natives::set_infinite_ammo(next));
+        }
+        (0, 5) => {
+            let next = !crate::xuma_natives::veh_god_mode_on();
+            s.note = Some(crate::xuma_natives::set_veh_god_mode(next));
+        }
+        (0, 6) => {
             let next = !crate::firstperson::on();
             crate::firstperson::set(next);
             s.note = Some(if next {
@@ -197,49 +213,77 @@ fn activate(s: &mut State) {
                 "Primeira Pessoa (FPS) DESATIVADA.".to_owned()
             });
         }
-        (0, 3) => {
+        (0, 7) => {
             let mode = crate::vehicle::cycle_auto_center();
             s.note = Some(format!("Câmera de Veículo: {}", mode.as_str()));
         }
-        (0, 4) => save_slot_now(s, 0),
-        (0, 5) => save_slot_now(s, 1),
-        (0, 6) => save_slot_now(s, 2),
+        (0, 8) => save_slot_now(s, 0),
+        (0, 9) => save_slot_now(s, 1),
 
         // Tab 1: TELEPORTE
-        (1, 0) => teleport_to_waypoint(s),
-        (1, 1) => teleport_vertical(s, 25.0),
-        (1, 2) => teleport_vertical(s, -5.0),
+        (1, 0) => {
+            s.note = Some(crate::xuma_natives::request_teleport_waypoint());
+        }
+        (1, 1) => {
+            s.note = Some(crate::xuma_natives::request_teleport_vertical(25.0));
+        }
+        (1, 2) => {
+            s.note = Some(crate::xuma_natives::request_teleport_vertical(-5.0));
+        }
         (1, 3) => teleport_to_slot(s, 0),
         (1, 4) => teleport_to_slot(s, 1),
         (1, 5) => teleport_to_slot(s, 2),
 
-        // Tab 2: MUNDO
-        (2, 0) => {
+        // Tab 2: VEÍCULOS (Spawn de 12 modelos verificados)
+        (2, idx) => {
+            s.note = Some(crate::xuma_natives::request_spawn_vehicle(idx));
+        }
+
+        // Tab 3: MUNDO
+        (3, 0) => {
+            s.note = Some(crate::xuma_natives::cycle_clock());
+        }
+        (3, 1) => {
+            s.note = Some(crate::xuma_natives::toggle_clock_pause());
+        }
+        (3, 2) => {
+            s.note = Some(crate::xuma_natives::cycle_weather());
+        }
+        (3, 3) => {
+            s.note = Some(crate::xuma_natives::cycle_timescale());
+        }
+        (3, 4) => {
+            s.note = Some(crate::xuma_natives::cycle_gravity());
+        }
+        (3, 5) => {
+            s.note = Some(crate::xuma_natives::request_set_wanted(3));
+        }
+        (3, 6) => {
+            s.note = Some(crate::xuma_natives::request_set_wanted(5));
+        }
+        (3, 7) => {
+            s.note = Some(crate::xuma_natives::request_clear_wanted());
+        }
+        (3, 8) => {
             larp_gpu::overlay::perf::toggle();
             s.note = Some("Painel de desempenho (F3) alternado.".to_owned());
         }
-        (2, 1) => {
-            s.note = Some("Use F1 -> Tela -> Exposição para ajuste fino de brilho/clima.".to_owned());
-        }
-        (2, 2) => {
-            s.note = Some("Use F1 -> Qualidade/Água/Sombras para ajustar mundo ao vivo.".to_owned());
-        }
 
-        // Tab 3: MODS / ECS
-        (3, 0) => {
+        // Tab 4: MODS / ECS
+        (4, 0) => {
             let dump_path = data_dir().join("xuma-entity-dump.txt");
             match crate::vehicle::dump_ped_ecs_to_file(&dump_path) {
                 Ok(msg) => s.note = Some(msg),
                 Err(err) => s.note = Some(err),
             }
         }
-        (3, 1) => {
+        (4, 1) => {
             s.note = Some(format!(
                 "LARP_TRAINER={} (0x5A524F580000) · pasta mods\\ pronta para .asi/.dll.",
                 if crate::modules::trainer() { "ON" } else { "OFF" }
             ));
         }
-        (3, 2) => {
+        (4, 2) => {
             if let Some(snap) = crate::vehicle::live_player_snapshot() {
                 s.note = Some(format!(
                     "CPed=0x{:X} · Handle=0x{:08X} · Veh={}",
@@ -280,42 +324,7 @@ fn teleport_to_slot(s: &mut State, idx: usize) {
         s.note = Some(format!("Slot {} vazio — salve uma posição na aba JOGADOR.", idx + 1));
         return;
     };
-    let n = crate::vehicle::teleport_live_player(x, y, z);
-    if n > 0 {
-        s.note = Some(format!("Teleportado para Slot {} ({x:.1}, {y:.1}, {z:.1}) [{n} sync]!", idx + 1));
-    } else {
-        s.note = Some("Não foi possível teleportar (CPed fora do mundo).".to_owned());
-    }
-}
-
-fn teleport_to_waypoint(s: &mut State) {
-    let Some([wx, wy, wz]) = crate::mapmouse::last_waypoint() else {
-        s.note = Some("Nenhum ponto marcado — abra o Mapa, clique onde quer ir e tente de novo.".to_owned());
-        return;
-    };
-    let cur_z = crate::vehicle::live_player_snapshot()
-        .and_then(|sp| sp.pos)
-        .map_or(25.0, |[_, _, z]| z);
-    let safe_z = if wz > 1.0 && wz < 500.0 { wz + 2.0 } else { cur_z.max(25.0) + 5.0 };
-    let n = crate::vehicle::teleport_live_player(wx, wy, safe_z);
-    if n > 0 {
-        s.note = Some(format!("Teleportado para o Mapa ({wx:.0}, {wy:.0}, {safe_z:.0}) [{n} sync]!"));
-    } else {
-        s.note = Some("Entre no mundo para teleportar ao ponto marcado.".to_owned());
-    }
-}
-
-fn teleport_vertical(s: &mut State, dz: f32) {
-    if let Some(snap) = crate::vehicle::live_player_snapshot() {
-        if let Some([x, y, z]) = snap.pos {
-            let n = crate::vehicle::teleport_live_player(x, y, z + dz);
-            if n > 0 {
-                s.note = Some(format!("Altura ajustada ({dz:+.0}m) -> Z={:.1} [{n} sync]", z + dz));
-                return;
-            }
-        }
-    }
-    s.note = Some("Entre no mundo para ajustar altura.".to_owned());
+    s.note = Some(crate::xuma_natives::request_teleport(x, y, z));
 }
 
 fn span(column: u16, text: impl Into<String>, tone: Tone) -> Span {
@@ -373,14 +382,34 @@ fn render(s: &State) {
     let items: Vec<(&str, String, Tone)> = match s.tab {
         0 => vec![
             (
-                "Modo Deus (Vida Infinita)",
-                if crate::vehicle::god_mode_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
-                if crate::vehicle::god_mode_on() { Tone::Now } else { Tone::Dim },
+                "Modo Deus (Invencível)",
+                if crate::xuma_natives::god_mode_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if crate::xuma_natives::god_mode_on() { Tone::Now } else { Tone::Dim },
             ),
             (
-                "Curar Personagem Agora (HP Máximo)",
+                "Curar Personagem + Stamina 100%",
                 "APLICAR".to_owned(),
                 Tone::Now,
+            ),
+            (
+                "Nunca Procurado (Polícia 0★)",
+                if crate::xuma_natives::never_wanted_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if crate::xuma_natives::never_wanted_on() { Tone::Now } else { Tone::Dim },
+            ),
+            (
+                "Limpar Nível de Procurado Agora",
+                "0★".to_owned(),
+                Tone::Now,
+            ),
+            (
+                "Munição Infinita (Arma Atual)",
+                if crate::xuma_natives::infinite_ammo_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if crate::xuma_natives::infinite_ammo_on() { Tone::Now } else { Tone::Dim },
+            ),
+            (
+                "Veículo Indestrutível + Reparar",
+                if crate::xuma_natives::veh_god_mode_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if crate::xuma_natives::veh_god_mode_on() { Tone::Now } else { Tone::Dim },
             ),
             (
                 "Primeira Pessoa (Modo FPS)",
@@ -402,18 +431,12 @@ fn render(s: &State) {
                 s.slots[1].map_or_else(|| "[Vazio]".to_owned(), |[x, y, _]| format!("{x:.0}, {y:.0}")),
                 Tone::Value,
             ),
-            (
-                "Salvar Posição Atual -> Slot 3",
-                s.slots[2].map_or_else(|| "[Vazio]".to_owned(), |[x, y, _]| format!("{x:.0}, {y:.0}")),
-                Tone::Value,
-            ),
         ],
         1 => vec![
             (
                 "Teleportar para Ponto Marcado no Mapa",
-                crate::mapmouse::last_waypoint()
-                    .map_or_else(|| "Marque no Mapa".to_owned(), |[x, y, _]| format!("{x:.0}, {y:.0}")),
-                if crate::mapmouse::last_waypoint().is_some() { Tone::Now } else { Tone::Later },
+                "WAYPOINT".to_owned(),
+                Tone::Now,
             ),
             ("Subir Verticalmente (+25m)", "EXECUTAR".to_owned(), Tone::Value),
             ("Descer Verticalmente (-5m)", "EXECUTAR".to_owned(), Tone::Value),
@@ -433,13 +456,35 @@ fn render(s: &State) {
                 if s.slots[2].is_some() { Tone::Now } else { Tone::Dim },
             ),
         ],
-        2 => vec![
-            ("Alternar Painel de Desempenho (F3)", "EXECUTAR".to_owned(), Tone::Value),
-            ("Ajuste de Exposição / Brilho", "F1 -> TELA".to_owned(), Tone::Dim),
-            ("Água / Sombras / Volumétricos", "F1 -> QUALIDADE".to_owned(), Tone::Dim),
+        2 => crate::xuma_natives::VEHICLE_PRESETS
+            .iter()
+            .map(|(name, _)| (*name, "SPAWNAR".to_owned(), Tone::Now))
+            .collect(),
+        3 => vec![
+            ("Hora do Dia (Alternar)", crate::xuma_natives::clock_label().to_owned(), Tone::Value),
+            (
+                "Congelar Relógio do Mundo",
+                if crate::xuma_natives::clock_paused_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if crate::xuma_natives::clock_paused_on() { Tone::Now } else { Tone::Dim },
+            ),
+            ("Clima (Alternar)", crate::xuma_natives::weather_label().to_owned(), Tone::Value),
+            ("Velocidade / Slow-Mo", crate::xuma_natives::timescale_label().to_owned(), Tone::Value),
+            ("Gravidade do Mundo", crate::xuma_natives::gravity_label().to_owned(), Tone::Value),
+            ("Definir Polícia: 3 Estrelas", "3★".to_owned(), Tone::Later),
+            ("Definir Polícia: 5 Estrelas", "5★".to_owned(), Tone::Later),
+            ("Limpar Polícia (0 Estrelas)", "0★".to_owned(), Tone::Now),
+            ("Alternar Painel de Desempenho (F3)", "EXECUTAR".to_owned(), Tone::Dim),
         ],
         _ => vec![
-            ("Dump CPed + ECS (Mapear Deus/Wanted/Clima)", "SALVAR TXT".to_owned(), Tone::Now),
+            (
+                "RAGE Native Invoker (Build 1.0.2.1)",
+                if crate::xuma_natives::is_ready() {
+                    format!("ATIVO ({})", crate::xuma_natives::handler_count())
+                } else {
+                    "INICIANDO".to_owned()
+                },
+                if crate::xuma_natives::is_ready() { Tone::Now } else { Tone::Later },
+            ),
             (
                 "Ponte Z-ROX / Mods Externos (LARP_TRAINER)",
                 if crate::modules::trainer() { "ATIVO" } else { "DESLIGADO" }.to_owned(),

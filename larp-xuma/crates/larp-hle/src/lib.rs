@@ -39,6 +39,7 @@ pub mod mapmouse;
 pub mod settings;
 pub mod vehicle;
 pub mod xuma_mod;
+pub mod xuma_natives;
 
 pub use host::HostPolicy;
 pub use registry::{HleExport, HleModule, registry};

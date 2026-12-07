@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.0.3";
+        public const string Version = "3.0.4";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -5890,6 +5890,72 @@ namespace Gta6XumaLauncher
                     "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            if (IsAmdGpu())
+            {
+                string fsrDir = System.IO.Path.Combine(_engineDir, "fsr");
+                Directory.CreateDirectory(fsrDir);
+                _isDownloadingSdk = true;
+                SetButtonsEnabled(false);
+                ShowProgress("Baixando AMD FidelityFX FSR 3.1 SDK...", "Conectando à release oficial iceboerg00/larp-amd...", false, false);
+                try
+                {
+                    ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
+                    var info = await Task.Run(() => GitHubUpdater.CheckLatest("iceboerg00/larp-amd"));
+                    string zipUrl = (info != null && !string.IsNullOrEmpty(info.ZipUrl))
+                        ? info.ZipUrl
+                        : "https://github.com/iceboerg00/larp-amd/releases/download/v2026.12.06-amd-4.5.1/larp-amd-fix-4.5.1.zip";
+                    string tmpZip = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xuma-fsr-sdk.zip");
+                    using (var wc = new WebClient())
+                    {
+                        wc.Headers.Add("User-Agent", "GTA6-XUMA/" + AppMeta.Version);
+                        wc.DownloadProgressChanged += (s, ev) =>
+                            Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                _statusSub.Text = string.Format(CultureInfo.InvariantCulture, "Baixando pacote FSR 3.1 ({0}%)...", ev.ProgressPercentage);
+                                if (_progressBar != null) _progressBar.Value = ev.ProgressPercentage;
+                            }));
+                        await wc.DownloadFileTaskAsync(new Uri(zipUrl), tmpZip);
+                    }
+                    int extracted = await Task.Run(() =>
+                    {
+                        int cnt = 0;
+                        string tmpExtract = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xuma-fsr-extract-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                        try
+                        {
+                            ZipFile.ExtractToDirectory(tmpZip, tmpExtract);
+                            foreach (var dll in Directory.GetFiles(tmpExtract, "amd_fidelityfx*.dll", SearchOption.AllDirectories))
+                            {
+                                File.Copy(dll, System.IO.Path.Combine(fsrDir, System.IO.Path.GetFileName(dll)), true);
+                                cnt++;
+                            }
+                        }
+                        finally
+                        {
+                            try { File.Delete(tmpZip); } catch { }
+                            try { if (Directory.Exists(tmpExtract)) Directory.Delete(tmpExtract, true); } catch { }
+                        }
+                        return cnt;
+                    });
+                    MessageBox.Show(
+                        string.Format("AMD FidelityFX FSR 3.1 SDK instalado ({0} DLLs) em:\n{1}", extracted, fsrDir),
+                        "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Erro ao baixar AMD FSR 3.1 SDK:\n" + ex.Message, "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                finally
+                {
+                    _activeProcess = null;
+                    _isDownloadingSdk = false;
+                    SetButtonsEnabled(true);
+                    HideProgress();
+                    RefreshReadinessCards();
+                    UpdateWizardDlssUi();
+                }
+                return;
+            }
+
             string dlssDir = System.IO.Path.Combine(_engineDir, "dlss");
             Directory.CreateDirectory(dlssDir);
 
@@ -6073,21 +6139,24 @@ namespace Gta6XumaLauncher
             psi.EnvironmentVariables["LARP_PROMPTS"] = promptsVal;
 
             // Memory, audio & stutter-free defaults
-            psi.EnvironmentVariables["LARP_KEEP_DRAWN_PIPELINES"] = "1";
-            psi.EnvironmentVariables["LARP_AUDIO_LOCK"] = "1";
-            psi.EnvironmentVariables["LARP_DS_TRIGGERS"] = "1";
-            psi.EnvironmentVariables["LARP_FG_PACE_MADE"] = "1";
             psi.EnvironmentVariables["LARP_D3D12_DRED"] = "1";
             if (IsAmdGpu())
             {
-                // Match official larp-amd 4.5.1 safe defaults (fixes amdxc64.dll + RX 9070 XT FSR 4.0 crash)
+                // Match official larp-amd 4.5.1 safe defaults (fixes amdxc64.dll + RX 9070 XT startup crash)
                 psi.EnvironmentVariables["LARP_FG_HUDLESS"] = "0";
                 psi.EnvironmentVariables["LARP_FSR_FG_VERSION"] = "3.1";
             }
-            else if (IsNvidiaGpu())
+            else
             {
-                psi.EnvironmentVariables["LARP_FG_HUDLESS"] = "1";
-                psi.EnvironmentVariables["LARP_REFLEX"] = "on";
+                psi.EnvironmentVariables["LARP_KEEP_DRAWN_PIPELINES"] = "1";
+                psi.EnvironmentVariables["LARP_AUDIO_LOCK"] = "1";
+                psi.EnvironmentVariables["LARP_DS_TRIGGERS"] = "1";
+                psi.EnvironmentVariables["LARP_FG_PACE_MADE"] = "1";
+                if (IsNvidiaGpu())
+                {
+                    psi.EnvironmentVariables["LARP_FG_HUDLESS"] = "1";
+                    psi.EnvironmentVariables["LARP_REFLEX"] = "on";
+                }
             }
             psi.EnvironmentVariables["LARP_SKIP_INTRO"] = "1";
             psi.EnvironmentVariables["LARP_GAMERTAG"] = LauncherConfig.SanitizeGamertag(_cfg.PlayerName);
@@ -6118,36 +6187,41 @@ namespace Gta6XumaLauncher
                         psi.EnvironmentVariables["LARP_RESOLUTION"] = "1080p";
                 }
 
-                if (string.Equals(dlssMode, "off", StringComparison.OrdinalIgnoreCase))
+                if (IsAmdGpu())
                 {
-                    psi.EnvironmentVariables["LARP_UPSCALER"] = "off";
-                }
-                else
-                {
-                    if (IsAmdGpu())
+                    // On AMD (especially RX 9070 XT), do NOT force FSR Frame Gen via env vars at boot;
+                    // let larp-amd 4.5.1 use its safe defaults and let the user toggle FG inside F10.
+                    if (File.Exists(System.IO.Path.Combine(exeDir, "fsr", "amd_fidelityfx_loader_dx12.dll"))
+                        && !string.Equals(dlssMode, "off", StringComparison.OrdinalIgnoreCase))
+                    {
                         psi.EnvironmentVariables["LARP_UPSCALER"] = "fsr";
-                    else if (IsDlssInstalled())
-                        psi.EnvironmentVariables["LARP_UPSCALER"] = "dlss";
-                    string scale = string.Equals(dlssMode, "dlaa", StringComparison.OrdinalIgnoreCase)
-                        ? "native" : dlssMode.ToLowerInvariant();
-                    psi.EnvironmentVariables["LARP_UPSCALER_SCALE"] = scale;
-                }
-
-                string fgTrim = (fgMode ?? "").Trim().ToLowerInvariant();
-                if (fgTrim == "0" || fgTrim == "off" || fgTrim == "")
-                {
+                    }
                     psi.EnvironmentVariables["LARP_FRAME_GENERATION"] = "off";
                 }
                 else
                 {
-                    string fgVal = fgTrim.EndsWith("x") ? fgTrim : (fgTrim + "x");
-                    psi.EnvironmentVariables["LARP_FRAME_GENERATION"] = fgVal;
-                    if (IsAmdGpu())
+                    if (string.Equals(dlssMode, "off", StringComparison.OrdinalIgnoreCase))
                     {
-                        psi.EnvironmentVariables["LARP_FRAME_GENERATOR"] = "fsr";
+                        psi.EnvironmentVariables["LARP_UPSCALER"] = "off";
                     }
                     else
                     {
+                        if (IsDlssInstalled())
+                            psi.EnvironmentVariables["LARP_UPSCALER"] = "dlss";
+                        string scale = string.Equals(dlssMode, "dlaa", StringComparison.OrdinalIgnoreCase)
+                            ? "native" : dlssMode.ToLowerInvariant();
+                        psi.EnvironmentVariables["LARP_UPSCALER_SCALE"] = scale;
+                    }
+
+                    string fgTrim = (fgMode ?? "").Trim().ToLowerInvariant();
+                    if (fgTrim == "0" || fgTrim == "off" || fgTrim == "")
+                    {
+                        psi.EnvironmentVariables["LARP_FRAME_GENERATION"] = "off";
+                    }
+                    else
+                    {
+                        string fgVal = fgTrim.EndsWith("x") ? fgTrim : (fgTrim + "x");
+                        psi.EnvironmentVariables["LARP_FRAME_GENERATION"] = fgVal;
                         // On 8 GB NVIDIA GPUs keep larp's native NGX FG path (lower VRAM than Streamline's 4 back-buffers).
                         if (vramRounded >= 12 && File.Exists(System.IO.Path.Combine(exeDir, "streamline", "sl.interposer.dll")))
                             psi.EnvironmentVariables["LARP_FG_BACKEND"] = "streamline";
