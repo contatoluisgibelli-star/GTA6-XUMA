@@ -1,18 +1,21 @@
 //! XUMA In-Game Mod Menu (`F4` or `RB + D-Pad Left`).
 //!
-//! Renders using the GTA6-XUMA dark-navy + neon-cyan overlay (`larp_gpu::overlay`)
-//! while holding navigation input away from the title. Integrates directly with
-//! build 1.0.2.1's verified `LOCAL_PLAYER` + ECS hooks (`crate::vehicle`),
-//! `crate::firstperson`, `larp_gpu::overlay::perf`, and `LARP_TRAINER=1`.
+//! Friendly, scrollable, categorized 6-tab trainer powered by the verified
+//! Scarlett 1.0.2.1 RAGE Native Invoker (`crate::xuma_natives`) and complete
+//! Vehicle (329) & Weapon (106) catalogs (`crate::xuma_catalog`).
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use larp_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
 
-const COLUMNS: u16 = 66;
-const TAB_COUNT: usize = 5;
-const TAB_NAMES: [&str; TAB_COUNT] = ["JOGADOR", "TELEPORTE", "VEÍCULOS", "MUNDO", "MODS"];
+use crate::xuma_catalog as cat;
+use crate::xuma_natives as nat;
+
+const COLUMNS: u16 = 68;
+const VISIBLE_ROWS: usize = 11;
+const TAB_COUNT: usize = 6;
+const TAB_NAMES: [&str; TAB_COUNT] = ["JOGADOR", "VEÍCULOS", "ARMAS", "SKINS", "TELEPORTE", "MUNDO"];
 
 pub const TOGGLE: u32 = 1 << 0;
 pub const UP: u32 = 1 << 1;
@@ -24,12 +27,13 @@ pub const BACK: u32 = 1 << 6;
 pub const PREV_TAB: u32 = 1 << 7;
 pub const NEXT_TAB: u32 = 1 << 8;
 
-#[derive(Default)]
 struct State {
     open: bool,
     held: u32,
     tab: usize,
     cursor: [usize; TAB_COUNT],
+    veh_cat: usize,
+    wpn_cat: usize, // 0 = Coleções/Ações Rápidas, 1..=10 = WEAPON_CATEGORIES[wpn_cat - 1]
     slots: [Option<[f32; 3]>; 3],
     slots_loaded: bool,
     note: Option<String>,
@@ -40,6 +44,8 @@ static STATE: Mutex<State> = Mutex::new(State {
     held: 0,
     tab: 0,
     cursor: [0; TAB_COUNT],
+    veh_cat: 0,
+    wpn_cat: 0,
     slots: [None; 3],
     slots_loaded: false,
     note: None,
@@ -104,13 +110,52 @@ fn save_slots(s: &State) {
     let _ = std::fs::write(path, out);
 }
 
-fn tab_len(tab: usize) -> usize {
-    match tab {
-        0 => 10,                                       // Jogador
-        1 => 6,                                        // Teleporte
-        2 => crate::xuma_natives::VEHICLE_PRESETS.len(), // Veículos (12 modelos)
-        3 => 9,                                        // Mundo
-        _ => 4,                                        // Mods
+fn vehicles_in_cat(c: usize) -> Vec<&'static cat::VehicleEntry> {
+    cat::VEHICLES.iter().filter(|v| v.cat == c).collect()
+}
+
+fn weapons_in_cat(c: usize) -> Vec<&'static cat::WeaponEntry> {
+    cat::WEAPONS.iter().filter(|w| w.cat == c).collect()
+}
+
+fn step_veh_cat(cur: usize, dir: isize) -> usize {
+    let n = cat::VEHICLE_CATEGORIES.len();
+    let mut idx = cur;
+    for _ in 0..n {
+        idx = ((idx as isize + dir).rem_euclid(n as isize)) as usize;
+        if cat::VEHICLES.iter().any(|v| v.cat == idx) {
+            return idx;
+        }
+    }
+    cur
+}
+
+fn step_wpn_cat(cur: usize, dir: isize) -> usize {
+    let n = cat::WEAPON_CATEGORIES.len() + 1; // 0 = Coleções, 1..=10 = categorias
+    let mut idx = cur;
+    for _ in 0..n {
+        idx = ((idx as isize + dir).rem_euclid(n as isize)) as usize;
+        if idx == 0 || cat::WEAPONS.iter().any(|w| w.cat == idx - 1) {
+            return idx;
+        }
+    }
+    cur
+}
+
+fn tab_len(s: &State) -> usize {
+    match s.tab {
+        0 => 10, // Jogador
+        1 => vehicles_in_cat(s.veh_cat).len().max(1),
+        2 => {
+            if s.wpn_cat == 0 {
+                2 + cat::WEAPON_COLLECTIONS.len() // InfAmmo, Refill, + 4 collections
+            } else {
+                weapons_in_cat(s.wpn_cat - 1).len().max(1)
+            }
+        }
+        3 => 4, // Skins / Peds
+        4 => 6, // Teleporte
+        _ => 9, // Mundo
     }
 }
 
@@ -122,13 +167,15 @@ pub fn step(actions: u32) -> bool {
     s.held = actions;
 
     if pressed & TOGGLE != 0 {
-        // Do not collide with F1 settings menu
         if crate::settings::is_open() {
             return false;
         }
         s.open = !s.open;
         if s.open {
             load_slots(&mut s);
+            if vehicles_in_cat(s.veh_cat).is_empty() {
+                s.veh_cat = step_veh_cat(0, 1);
+            }
             s.note = None;
             render(&s);
         } else {
@@ -142,29 +189,62 @@ pub fn step(actions: u32) -> bool {
     }
 
     let mut dirty = false;
-    if let Some(msg) = crate::xuma_natives::take_status() {
+    if let Some(msg) = nat::take_status() {
         s.note = Some(msg);
         dirty = true;
     }
+
     if pressed & BACK != 0 {
         s.open = false;
         overlay::hide();
         return false;
     }
-    if pressed & (PREV_TAB | LEFT) != 0 {
+
+    // LB/RB or Q/E/Tab always switch main tabs
+    if pressed & PREV_TAB != 0 {
         s.tab = (s.tab + TAB_COUNT - 1) % TAB_COUNT;
         dirty = true;
-    } else if pressed & (NEXT_TAB | RIGHT) != 0 {
+    } else if pressed & NEXT_TAB != 0 {
         s.tab = (s.tab + 1) % TAB_COUNT;
         dirty = true;
+    } else if pressed & LEFT != 0 {
+        match s.tab {
+            1 => {
+                s.veh_cat = step_veh_cat(s.veh_cat, -1);
+                s.cursor[1] = 0;
+            }
+            2 => {
+                s.wpn_cat = step_wpn_cat(s.wpn_cat, -1);
+                s.cursor[2] = 0;
+            }
+            _ => {
+                s.tab = (s.tab + TAB_COUNT - 1) % TAB_COUNT;
+            }
+        }
+        dirty = true;
+    } else if pressed & RIGHT != 0 {
+        match s.tab {
+            1 => {
+                s.veh_cat = step_veh_cat(s.veh_cat, 1);
+                s.cursor[1] = 0;
+            }
+            2 => {
+                s.wpn_cat = step_wpn_cat(s.wpn_cat, 1);
+                s.cursor[2] = 0;
+            }
+            _ => {
+                s.tab = (s.tab + 1) % TAB_COUNT;
+            }
+        }
+        dirty = true;
     } else if pressed & UP != 0 {
+        let len = tab_len(&s);
         let tab = s.tab;
-        let len = tab_len(tab);
         s.cursor[tab] = (s.cursor[tab] + len - 1) % len;
         dirty = true;
     } else if pressed & DOWN != 0 {
+        let len = tab_len(&s);
         let tab = s.tab;
-        let len = tab_len(tab);
         s.cursor[tab] = (s.cursor[tab] + 1) % len;
         dirty = true;
     } else if pressed & CONFIRM != 0 {
@@ -183,28 +263,20 @@ fn activate(s: &mut State) {
     match (s.tab, row) {
         // Tab 0: JOGADOR
         (0, 0) => {
-            let next = !crate::xuma_natives::god_mode_on();
-            s.note = Some(crate::xuma_natives::set_god_mode(next));
+            let next = !nat::god_mode_on();
+            s.note = Some(nat::set_god_mode(next));
         }
-        (0, 1) => {
-            s.note = Some(crate::xuma_natives::request_heal());
-        }
+        (0, 1) => s.note = Some(nat::request_heal()),
         (0, 2) => {
-            let next = !crate::xuma_natives::never_wanted_on();
-            s.note = Some(crate::xuma_natives::set_never_wanted(next));
+            let next = !nat::never_wanted_on();
+            s.note = Some(nat::set_never_wanted(next));
         }
-        (0, 3) => {
-            s.note = Some(crate::xuma_natives::request_clear_wanted());
-        }
+        (0, 3) => s.note = Some(nat::request_clear_wanted()),
         (0, 4) => {
-            let next = !crate::xuma_natives::infinite_ammo_on();
-            s.note = Some(crate::xuma_natives::set_infinite_ammo(next));
+            let next = !nat::veh_god_mode_on();
+            s.note = Some(nat::set_veh_god_mode(next));
         }
         (0, 5) => {
-            let next = !crate::xuma_natives::veh_god_mode_on();
-            s.note = Some(crate::xuma_natives::set_veh_god_mode(next));
-        }
-        (0, 6) => {
             let next = !crate::firstperson::on();
             crate::firstperson::set(next);
             s.note = Some(if next {
@@ -213,91 +285,80 @@ fn activate(s: &mut State) {
                 "Primeira Pessoa (FPS) DESATIVADA.".to_owned()
             });
         }
-        (0, 7) => {
+        (0, 6) => {
             let mode = crate::vehicle::cycle_auto_center();
             s.note = Some(format!("Câmera de Veículo: {}", mode.as_str()));
         }
-        (0, 8) => save_slot_now(s, 0),
-        (0, 9) => save_slot_now(s, 1),
+        (0, 7) => save_slot_now(s, 0),
+        (0, 8) => save_slot_now(s, 1),
+        (0, 9) => save_slot_now(s, 2),
 
-        // Tab 1: TELEPORTE
-        (1, 0) => {
-            s.note = Some(crate::xuma_natives::request_teleport_waypoint());
+        // Tab 1: VEÍCULOS (329 modelos por categoria)
+        (1, idx) => {
+            let list = vehicles_in_cat(s.veh_cat);
+            if let Some(v) = list.get(idx) {
+                s.note = Some(nat::request_spawn_vehicle_model(v.model, v.name));
+            }
         }
-        (1, 1) => {
-            s.note = Some(crate::xuma_natives::request_teleport_vertical(25.0));
-        }
-        (1, 2) => {
-            s.note = Some(crate::xuma_natives::request_teleport_vertical(-5.0));
-        }
-        (1, 3) => teleport_to_slot(s, 0),
-        (1, 4) => teleport_to_slot(s, 1),
-        (1, 5) => teleport_to_slot(s, 2),
 
-        // Tab 2: VEÍCULOS (Spawn de 12 modelos verificados)
+        // Tab 2: ARMAS (Coleções + 106 armas por categoria)
         (2, idx) => {
-            s.note = Some(crate::xuma_natives::request_spawn_vehicle(idx));
+            if s.wpn_cat == 0 {
+                match idx {
+                    0 => {
+                        let next = !nat::infinite_ammo_on();
+                        s.note = Some(nat::set_infinite_ammo(next));
+                    }
+                    1 => s.note = Some(nat::request_refill_ammo()),
+                    i => {
+                        if let Some(&(name, hash)) = cat::WEAPON_COLLECTIONS.get(i - 2) {
+                            s.note = Some(nat::request_give_weapon_collection(hash, name));
+                        }
+                    }
+                }
+            } else {
+                let list = weapons_in_cat(s.wpn_cat - 1);
+                if let Some(w) = list.get(idx) {
+                    s.note = Some(nat::request_equip_weapon(w.hash, w.name));
+                }
+            }
         }
 
-        // Tab 3: MUNDO
-        (3, 0) => {
-            s.note = Some(crate::xuma_natives::cycle_clock());
-        }
-        (3, 1) => {
-            s.note = Some(crate::xuma_natives::toggle_clock_pause());
-        }
-        (3, 2) => {
-            s.note = Some(crate::xuma_natives::cycle_weather());
-        }
+        // Tab 3: SKINS / PEDS
+        (3, 0) => s.note = Some(nat::request_spawn_clone_ped()),
+        (3, 1) => s.note = Some(nat::request_teleport_to_partner()),
+        (3, 2) => s.note = Some(nat::request_clear_spawned_peds()),
         (3, 3) => {
-            s.note = Some(crate::xuma_natives::cycle_timescale());
+            let n = nat::handler_count();
+            s.note = Some(format!(
+                "RAGE Native Invoker: {} ({n} nativos) · XUID {:016X}",
+                if nat::is_ready() { "ATIVO" } else { "AGUARDANDO" },
+                crate::modules::xuser::active_xuid()
+            ));
         }
-        (3, 4) => {
-            s.note = Some(crate::xuma_natives::cycle_gravity());
-        }
-        (3, 5) => {
-            s.note = Some(crate::xuma_natives::request_set_wanted(3));
-        }
-        (3, 6) => {
-            s.note = Some(crate::xuma_natives::request_set_wanted(5));
-        }
-        (3, 7) => {
-            s.note = Some(crate::xuma_natives::request_clear_wanted());
-        }
-        (3, 8) => {
+
+        // Tab 4: TELEPORTE
+        (4, 0) => s.note = Some(nat::request_teleport_waypoint()),
+        (4, 1) => s.note = Some(nat::request_teleport_vertical(25.0)),
+        (4, 2) => s.note = Some(nat::request_teleport_vertical(-5.0)),
+        (4, 3) => teleport_to_slot(s, 0),
+        (4, 4) => teleport_to_slot(s, 1),
+        (4, 5) => teleport_to_slot(s, 2),
+
+        // Tab 5: MUNDO
+        (5, 0) => s.note = Some(nat::cycle_clock()),
+        (5, 1) => s.note = Some(nat::toggle_clock_pause()),
+        (5, 2) => s.note = Some(nat::cycle_weather()),
+        (5, 3) => s.note = Some(nat::cycle_timescale()),
+        (5, 4) => s.note = Some(nat::cycle_gravity()),
+        (5, 5) => s.note = Some(nat::request_set_wanted(3)),
+        (5, 6) => s.note = Some(nat::request_set_wanted(5)),
+        (5, 7) => s.note = Some(nat::request_clear_wanted()),
+        (5, 8) => {
             larp_gpu::overlay::perf::toggle();
             s.note = Some("Painel de desempenho (F3) alternado.".to_owned());
         }
-
-        // Tab 4: MODS / ECS
-        (4, 0) => {
-            let dump_path = data_dir().join("xuma-entity-dump.txt");
-            match crate::vehicle::dump_ped_ecs_to_file(&dump_path) {
-                Ok(msg) => s.note = Some(msg),
-                Err(err) => s.note = Some(err),
-            }
-        }
-        (4, 1) => {
-            s.note = Some(format!(
-                "LARP_TRAINER={} (0x5A524F580000) · pasta mods\\ pronta para .asi/.dll.",
-                if crate::modules::trainer() { "ON" } else { "OFF" }
-            ));
-        }
-        (4, 2) => {
-            if let Some(snap) = crate::vehicle::live_player_snapshot() {
-                s.note = Some(format!(
-                    "CPed=0x{:X} · Handle=0x{:08X} · Veh={}",
-                    snap.ped_ptr,
-                    snap.ped_handle,
-                    snap.veh_ptr.map_or_else(|| "A pé".to_owned(), |v| format!("0x{v:X}"))
-                ));
-            } else {
-                s.note = Some("Entre no mundo do jogo para ler CPed/CVehicle.".to_owned());
-            }
-        }
-        _ => {
-            s.note = Some("Ação executada.".to_owned());
-        }
+        _ => {}
     }
 }
 
@@ -324,7 +385,7 @@ fn teleport_to_slot(s: &mut State, idx: usize) {
         s.note = Some(format!("Slot {} vazio — salve uma posição na aba JOGADOR.", idx + 1));
         return;
     };
-    s.note = Some(crate::xuma_natives::request_teleport(x, y, z));
+    s.note = Some(nat::request_teleport(x, y, z));
 }
 
 fn span(column: u16, text: impl Into<String>, tone: Tone) -> Span {
@@ -350,11 +411,11 @@ fn render(s: &State) {
     let snap = crate::vehicle::live_player_snapshot();
     let mut rows = Vec::new();
 
-    // Title & tabs
-    let mut header_spans = vec![span(1, "GTA6-XUMA · MOD MENU", Tone::Heading)];
-    let mut col = 24u16;
+    // Title & tabs bar
+    let mut header_spans = vec![span(1, "XUMA F4", Tone::Heading)];
+    let mut col = 10u16;
     for (i, name) in TAB_NAMES.iter().enumerate() {
-        let tone = if i == s.tab { Tone::Value } else { Tone::Dim };
+        let tone = if i == s.tab { Tone::Now } else { Tone::Dim };
         let label = if i == s.tab {
             format!("[{name}]")
         } else {
@@ -362,177 +423,228 @@ fn render(s: &State) {
         };
         let w = label.chars().count() as u16;
         header_spans.push(span(col, label, tone));
-        col += w + 2;
+        col += w + 1;
     }
     rows.push(row(Band::Title, header_spans));
 
-    // Live telemetry line
-    let telem = if let Some(ref sp) = snap {
-        let pos_s = sp
-            .pos
-            .map_or_else(|| "---".to_owned(), |[x, y, z]| format!("{x:.0}, {y:.0}, {z:.0}"));
-        let mode_s = if sp.veh_ptr.is_some() { "VEÍCULO" } else { "A PÉ" };
-        format!("Status: {mode_s}  |  Pos: ({pos_s})")
+    // Sub-header: Category selector on VEÍCULOS/ARMAS, or Live Telemetry on other tabs
+    if s.tab == 1 {
+        let list = vehicles_in_cat(s.veh_cat);
+        let cat_name = cat::VEHICLE_CATEGORIES[s.veh_cat];
+        let title = format!("◄  Categoria: {cat_name} ({} veículos)  ►", list.len());
+        rows.push(row(
+            Band::Plain,
+            vec![
+                span(1, title, Tone::Value),
+                span(COLUMNS.saturating_sub(17), "Esq/Dir: Trocar", Tone::Dim),
+            ],
+        ));
+    } else if s.tab == 2 {
+        let (cat_name, cnt) = if s.wpn_cat == 0 {
+            ("Pacotes & Ações Rápidas", 2 + cat::WEAPON_COLLECTIONS.len())
+        } else {
+            let c = s.wpn_cat - 1;
+            (cat::WEAPON_CATEGORIES[c], weapons_in_cat(c).len())
+        };
+        let title = format!("◄  Categoria: {cat_name} ({cnt})  ►");
+        rows.push(row(
+            Band::Plain,
+            vec![
+                span(1, title, Tone::Value),
+                span(COLUMNS.saturating_sub(17), "Esq/Dir: Trocar", Tone::Dim),
+            ],
+        ));
     } else {
-        "Status: No Menu / Carregando Mundo".to_owned()
-    };
-    rows.push(row(Band::Plain, vec![span(1, telem, Tone::Dim)]));
+        let telem = if let Some(ref sp) = snap {
+            let pos_s = sp
+                .pos
+                .map_or_else(|| "---".to_owned(), |[x, y, z]| format!("{x:.0}, {y:.0}, {z:.0}"));
+            let mode_s = if sp.veh_ptr.is_some() { "VEÍCULO" } else { "A PÉ" };
+            format!(
+                "{mode_s}  |  Pos: ({pos_s})  |  Nativos: {}",
+                if nat::is_ready() { "OK" } else { "..." }
+            )
+        } else {
+            format!(
+                "GTA6-XUMA Mod Menu  |  Nativos: {}",
+                if nat::is_ready() { "ATIVO" } else { "INICIANDO" }
+            )
+        };
+        rows.push(row(Band::Plain, vec![span(1, telem, Tone::Dim)]));
+    }
     rows.push(rule());
 
-    let items: Vec<(&str, String, Tone)> = match s.tab {
+    // Build items for current tab
+    let items: Vec<(String, String, Tone)> = match s.tab {
         0 => vec![
             (
-                "Modo Deus (Invencível)",
-                if crate::xuma_natives::god_mode_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
-                if crate::xuma_natives::god_mode_on() { Tone::Now } else { Tone::Dim },
+                "Modo Deus (Invencível)".to_owned(),
+                if nat::god_mode_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if nat::god_mode_on() { Tone::Now } else { Tone::Dim },
+            ),
+            ("Curar Personagem + Stamina 100%".to_owned(), "APLICAR".to_owned(), Tone::Now),
+            (
+                "Nunca Procurado (Polícia 0★)".to_owned(),
+                if nat::never_wanted_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if nat::never_wanted_on() { Tone::Now } else { Tone::Dim },
+            ),
+            ("Limpar Nível de Procurado Agora".to_owned(), "0★".to_owned(), Tone::Now),
+            (
+                "Veículo Indestrutível + Reparar".to_owned(),
+                if nat::veh_god_mode_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if nat::veh_god_mode_on() { Tone::Now } else { Tone::Dim },
             ),
             (
-                "Curar Personagem + Stamina 100%",
-                "APLICAR".to_owned(),
-                Tone::Now,
-            ),
-            (
-                "Nunca Procurado (Polícia 0★)",
-                if crate::xuma_natives::never_wanted_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
-                if crate::xuma_natives::never_wanted_on() { Tone::Now } else { Tone::Dim },
-            ),
-            (
-                "Limpar Nível de Procurado Agora",
-                "0★".to_owned(),
-                Tone::Now,
-            ),
-            (
-                "Munição Infinita (Arma Atual)",
-                if crate::xuma_natives::infinite_ammo_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
-                if crate::xuma_natives::infinite_ammo_on() { Tone::Now } else { Tone::Dim },
-            ),
-            (
-                "Veículo Indestrutível + Reparar",
-                if crate::xuma_natives::veh_god_mode_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
-                if crate::xuma_natives::veh_god_mode_on() { Tone::Now } else { Tone::Dim },
-            ),
-            (
-                "Primeira Pessoa (Modo FPS)",
+                "Primeira Pessoa (Modo FPS)".to_owned(),
                 if crate::firstperson::on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
                 if crate::firstperson::on() { Tone::Now } else { Tone::Dim },
             ),
             (
-                "Câmera Livre em Veículos",
+                "Câmera Livre em Veículos".to_owned(),
                 crate::vehicle::auto_center_mode().as_str().to_uppercase(),
                 Tone::Value,
             ),
             (
-                "Salvar Posição Atual -> Slot 1",
+                "Salvar Posição Atual -> Slot 1".to_owned(),
                 s.slots[0].map_or_else(|| "[Vazio]".to_owned(), |[x, y, _]| format!("{x:.0}, {y:.0}")),
                 Tone::Value,
             ),
             (
-                "Salvar Posição Atual -> Slot 2",
+                "Salvar Posição Atual -> Slot 2".to_owned(),
                 s.slots[1].map_or_else(|| "[Vazio]".to_owned(), |[x, y, _]| format!("{x:.0}, {y:.0}")),
                 Tone::Value,
             ),
-        ],
-        1 => vec![
             (
-                "Teleportar para Ponto Marcado no Mapa",
-                "WAYPOINT".to_owned(),
-                Tone::Now,
+                "Salvar Posição Atual -> Slot 3".to_owned(),
+                s.slots[2].map_or_else(|| "[Vazio]".to_owned(), |[x, y, _]| format!("{x:.0}, {y:.0}")),
+                Tone::Value,
             ),
-            ("Subir Verticalmente (+25m)", "EXECUTAR".to_owned(), Tone::Value),
-            ("Descer Verticalmente (-5m)", "EXECUTAR".to_owned(), Tone::Value),
+        ],
+        1 => vehicles_in_cat(s.veh_cat)
+            .into_iter()
+            .map(|v| (v.name.to_owned(), "SPAWNAR".to_owned(), Tone::Now))
+            .collect(),
+        2 => {
+            if s.wpn_cat == 0 {
+                let mut v = vec![
+                    (
+                        "Munição Infinita (Arma Atual)".to_owned(),
+                        if nat::infinite_ammo_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                        if nat::infinite_ammo_on() { Tone::Now } else { Tone::Dim },
+                    ),
+                    ("Recarregar Munição da Arma Atual".to_owned(), "RECARREGAR".to_owned(), Tone::Now),
+                ];
+                for &(name, _) in &cat::WEAPON_COLLECTIONS {
+                    v.push((name.to_owned(), "DAR ARMAS".to_owned(), Tone::Value));
+                }
+                v
+            } else {
+                weapons_in_cat(s.wpn_cat - 1)
+                    .into_iter()
+                    .map(|w| (w.name.to_owned(), "EQUIPAR".to_owned(), Tone::Now))
+                    .collect()
+            }
+        }
+        3 => vec![
+            ("Spawnar Clone / Companheiro na Frente".to_owned(), "SPAWNAR".to_owned(), Tone::Now),
+            ("Teleportar até o Parceiro (Jason / Lucia)".to_owned(), "IR ATÉ".to_owned(), Tone::Value),
             (
-                "Ir para Slot 1",
+                "Remover Peds / Clones Spawnados".to_owned(),
+                format!("{} ATIVO(S)", nat::spawned_ped_count()),
+                Tone::Later,
+            ),
+            (
+                "Status RAGE Native Invoker & Conta".to_owned(),
+                if nat::is_ready() { format!("{} NATIVOS", nat::handler_count()) } else { "AGUARDANDO".to_owned() },
+                Tone::Dim,
+            ),
+        ],
+        4 => vec![
+            ("Teleportar para Ponto Marcado no Mapa".to_owned(), "WAYPOINT".to_owned(), Tone::Now),
+            ("Subir Verticalmente (+25m)".to_owned(), "EXECUTAR".to_owned(), Tone::Value),
+            ("Descer Verticalmente (-5m)".to_owned(), "EXECUTAR".to_owned(), Tone::Value),
+            (
+                "Ir para Slot 1".to_owned(),
                 s.slots[0].map_or_else(|| "Vazio".to_owned(), |[x, y, z]| format!("{x:.0},{y:.0},{z:.0}")),
                 if s.slots[0].is_some() { Tone::Now } else { Tone::Dim },
             ),
             (
-                "Ir para Slot 2",
+                "Ir para Slot 2".to_owned(),
                 s.slots[1].map_or_else(|| "Vazio".to_owned(), |[x, y, z]| format!("{x:.0},{y:.0},{z:.0}")),
                 if s.slots[1].is_some() { Tone::Now } else { Tone::Dim },
             ),
             (
-                "Ir para Slot 3",
+                "Ir para Slot 3".to_owned(),
                 s.slots[2].map_or_else(|| "Vazio".to_owned(), |[x, y, z]| format!("{x:.0},{y:.0},{z:.0}")),
                 if s.slots[2].is_some() { Tone::Now } else { Tone::Dim },
             ),
         ],
-        2 => crate::xuma_natives::VEHICLE_PRESETS
-            .iter()
-            .map(|(name, _)| (*name, "SPAWNAR".to_owned(), Tone::Now))
-            .collect(),
-        3 => vec![
-            ("Hora do Dia (Alternar)", crate::xuma_natives::clock_label().to_owned(), Tone::Value),
-            (
-                "Congelar Relógio do Mundo",
-                if crate::xuma_natives::clock_paused_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
-                if crate::xuma_natives::clock_paused_on() { Tone::Now } else { Tone::Dim },
-            ),
-            ("Clima (Alternar)", crate::xuma_natives::weather_label().to_owned(), Tone::Value),
-            ("Velocidade / Slow-Mo", crate::xuma_natives::timescale_label().to_owned(), Tone::Value),
-            ("Gravidade do Mundo", crate::xuma_natives::gravity_label().to_owned(), Tone::Value),
-            ("Definir Polícia: 3 Estrelas", "3★".to_owned(), Tone::Later),
-            ("Definir Polícia: 5 Estrelas", "5★".to_owned(), Tone::Later),
-            ("Limpar Polícia (0 Estrelas)", "0★".to_owned(), Tone::Now),
-            ("Alternar Painel de Desempenho (F3)", "EXECUTAR".to_owned(), Tone::Dim),
-        ],
         _ => vec![
+            ("Hora do Dia (Alternar)".to_owned(), nat::clock_label().to_owned(), Tone::Value),
             (
-                "RAGE Native Invoker (Build 1.0.2.1)",
-                if crate::xuma_natives::is_ready() {
-                    format!("ATIVO ({})", crate::xuma_natives::handler_count())
-                } else {
-                    "INICIANDO".to_owned()
-                },
-                if crate::xuma_natives::is_ready() { Tone::Now } else { Tone::Later },
+                "Congelar Relógio do Mundo".to_owned(),
+                if nat::clock_paused_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if nat::clock_paused_on() { Tone::Now } else { Tone::Dim },
             ),
-            (
-                "Ponte Z-ROX / Mods Externos (LARP_TRAINER)",
-                if crate::modules::trainer() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
-                if crate::modules::trainer() { Tone::Now } else { Tone::Later },
-            ),
-            (
-                "Inspecionar CPed / CVehicle / Arma",
-                snap.and_then(|sp| sp.weapon_hash)
-                    .map_or_else(|| "---".to_owned(), |h| format!("0x{h:08X}")),
-                Tone::Value,
-            ),
-            (
-                "Conta Xbox Ativa (XUID)",
-                format!("{:016X}", crate::modules::xuser::active_xuid()),
-                Tone::Value,
-            ),
+            ("Clima (Alternar)".to_owned(), nat::weather_label().to_owned(), Tone::Value),
+            ("Velocidade / Slow-Mo".to_owned(), nat::timescale_label().to_owned(), Tone::Value),
+            ("Gravidade do Mundo".to_owned(), nat::gravity_label().to_owned(), Tone::Value),
+            ("Definir Polícia: 3 Estrelas".to_owned(), "3★".to_owned(), Tone::Later),
+            ("Definir Polícia: 5 Estrelas".to_owned(), "5★".to_owned(), Tone::Later),
+            ("Limpar Polícia (0 Estrelas)".to_owned(), "0★".to_owned(), Tone::Now),
+            ("Alternar Painel de Desempenho (F3)".to_owned(), "EXECUTAR".to_owned(), Tone::Dim),
         ],
     };
 
-    let sel = s.cursor[s.tab].min(items.len().saturating_sub(1));
-    for (i, (label, val, vtone)) in items.iter().enumerate() {
+    // Smooth scrolling window (VISIBLE_ROWS at a time)
+    let total = items.len();
+    let sel = s.cursor[s.tab].min(total.saturating_sub(1));
+    let start = if total <= VISIBLE_ROWS {
+        0
+    } else if sel < VISIBLE_ROWS / 2 {
+        0
+    } else if sel + (VISIBLE_ROWS - VISIBLE_ROWS / 2) >= total {
+        total - VISIBLE_ROWS
+    } else {
+        sel - VISIBLE_ROWS / 2
+    };
+    let end = (start + VISIBLE_ROWS).min(total);
+
+    for i in start..end {
+        let (ref label, ref val, vtone) = items[i];
         let is_sel = i == sel;
         let ltone = if is_sel { Tone::Heading } else { Tone::Text };
-        let val_col = COLUMNS.saturating_sub(val.chars().count() as u16 + 2).max(36);
+        let prefix = if is_sel { "▸ " } else { "  " };
+        let display_label = format!("{prefix}{label}");
+        let val_col = COLUMNS.saturating_sub(val.chars().count() as u16 + 2).max(42);
         rows.push(row(
             if is_sel { Band::Selected } else { Band::Plain },
-            vec![span(2, *label, ltone), span(val_col, val.clone(), *vtone)],
+            vec![span(1, display_label, ltone), span(val_col, val.clone(), vtone)],
         ));
     }
 
     rows.push(rule());
-    let note = s
-        .note
-        .as_deref()
-        .unwrap_or("Pronto. Use Dump CPed+ECS em jogo para mapear Deus/Wanted/Spawn.");
-    rows.push(row(Band::Plain, vec![span(1, note, Tone::Now)]));
-    rows.push(rule());
+    let default_note = if total > VISIBLE_ROWS {
+        format!("Item {}/{}  ·  Use Cima/Baixo para rolar a lista.", sel + 1, total)
+    } else {
+        "Pronto. Selecione uma opção e aperte Enter / A.".to_owned()
+    };
+    let note = s.note.as_deref().unwrap_or(&default_note);
+    let scroll_badge = format!("{}/{}", sel + 1, total.max(1));
     rows.push(row(
         Band::Plain,
-        vec![span(
-            1,
-            "Cima/Baixo mover   Esq/Dir aba   Enter/A aplicar   Esc/F4 fechar",
-            Tone::Dim,
-        )],
+        vec![
+            span(1, note, Tone::Now),
+            span(COLUMNS.saturating_sub(scroll_badge.len() as u16 + 1), scroll_badge, Tone::Dim),
+        ],
     ));
+    rows.push(rule());
+    let footer = if s.tab == 1 || s.tab == 2 {
+        "Cima/Baixo: Rolar   Esq/Dir: Categoria   LB/RB ou Q/E: Aba   Enter/A: Usar   F4: Fechar"
+    } else {
+        "Cima/Baixo: Mover   Esq/Dir ou Q/E: Aba   Enter/A: Aplicar   Esc/F4: Fechar"
+    };
+    rows.push(row(Band::Plain, vec![span(1, footer, Tone::Dim)]));
 
-    overlay::show(Panel {
-        columns: COLUMNS,
-        rows,
-    }.fit(COLUMNS));
+    overlay::show(Panel { columns: COLUMNS, rows }.fit(COLUMNS));
 }

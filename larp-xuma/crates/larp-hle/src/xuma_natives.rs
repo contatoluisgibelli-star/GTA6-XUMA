@@ -44,6 +44,12 @@ const N_MODEL_REQUEST: u64 = 0x9DB9_03CF_05D7_01C5;
 const N_MODEL_LOADED: u64 = 0x622A_2E49_ED7C_4747;
 const N_MODEL_RELEASE: u64 = 0xD742_B065_B526_9106;
 const N_COLLISION_REQUEST: u64 = 0xAF2E_76B0_7C57_28E9;
+const N_GIVE_WEAPON_COLLECTION: u64 = 0x338D_A2FB_7665_FB50;
+const N_SET_CURRENT_PED_WEAPON: u64 = 0xAB68_83F3_5209_6D4D;
+const N_GET_SECONDARY_PLAYER_PED: u64 = 0xDA47_D31E_9BE2_9968;
+const N_ENTITY_MODEL: u64 = 0x6DEF_2C9A_2589_560C;
+const N_CREATE_PED: u64 = 0xC3A8_018F_37C8_3A00;
+const N_DELETE_ENTITY: u64 = 0x18DF_83E9_A16B_15F6;
 const VEHICLE_SPAWN_SUBMIT_RVA: usize = 0x04AB_E250;
 
 pub const VEHICLE_PRESETS: [(&str, u64); 12] = [
@@ -285,6 +291,7 @@ struct SpawnJob {
 }
 
 static PENDING_SPAWN: LazyLock<Mutex<Option<SpawnJob>>> = LazyLock::new(|| Mutex::new(None));
+static SPAWNED_PEDS: LazyLock<Mutex<Vec<ScrGuid>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 static GOD_MODE: AtomicBool = AtomicBool::new(false);
 static GOD_NEEDS_RESTORE: AtomicBool = AtomicBool::new(false);
@@ -312,6 +319,12 @@ enum Action {
     SetWeather(Option<u32>, &'static str),
     SetTimeScale(f32, &'static str),
     SetGravity(i32, &'static str),
+    GiveWeaponCollection(u32, &'static str),
+    EquipWeapon(u32, &'static str),
+    RefillAmmo,
+    SpawnClonePed,
+    ClearSpawnedPeds,
+    TeleportToPartner,
 }
 
 static QUEUE: LazyLock<Mutex<VecDeque<Action>>> = LazyLock::new(|| Mutex::new(VecDeque::new()));
@@ -520,12 +533,16 @@ pub fn cycle_gravity() -> String {
 }
 
 pub fn request_spawn_vehicle(idx: usize) -> String {
-    if !is_ready() || IMAGE_BASE.load(Ordering::Acquire) == 0 {
-        return "Native Invoker ainda inicializando — entre no mundo primeiro.".to_owned();
-    }
     let Some(&(name, model)) = VEHICLE_PRESETS.get(idx) else {
         return "Veículo inválido.".to_owned();
     };
+    request_spawn_vehicle_model(model, name)
+}
+
+pub fn request_spawn_vehicle_model(model: u64, name: &'static str) -> String {
+    if !is_ready() || IMAGE_BASE.load(Ordering::Acquire) == 0 {
+        return "Native Invoker ainda inicializando — entre no mundo primeiro.".to_owned();
+    }
     if let Ok(mut slot) = PENDING_SPAWN.lock() {
         *slot = Some(SpawnJob {
             model,
@@ -537,6 +554,58 @@ pub fn request_spawn_vehicle(idx: usize) -> String {
         });
     }
     format!("Carregando modelo: {name}...")
+}
+
+pub fn request_give_weapon_collection(hash: u32, name: &'static str) -> String {
+    if !is_ready() {
+        return "Native Invoker ainda inicializando.".to_owned();
+    }
+    enqueue(Action::GiveWeaponCollection(hash, name));
+    format!("Aplicando pacote de armas: {name}...")
+}
+
+pub fn request_equip_weapon(hash: u32, name: &'static str) -> String {
+    if !is_ready() {
+        return "Native Invoker ainda inicializando.".to_owned();
+    }
+    enqueue(Action::EquipWeapon(hash, name));
+    format!("Equipando arma: {name}...")
+}
+
+pub fn request_refill_ammo() -> String {
+    if !is_ready() {
+        return "Native Invoker ainda inicializando.".to_owned();
+    }
+    enqueue(Action::RefillAmmo);
+    "Recarregando munição da arma atual...".to_owned()
+}
+
+pub fn request_spawn_clone_ped() -> String {
+    if !is_ready() {
+        return "Native Invoker ainda inicializando.".to_owned();
+    }
+    enqueue(Action::SpawnClonePed);
+    "Spawnando clone/companheiro na sua frente...".to_owned()
+}
+
+pub fn request_clear_spawned_peds() -> String {
+    if !is_ready() {
+        return "Native Invoker ainda inicializando.".to_owned();
+    }
+    enqueue(Action::ClearSpawnedPeds);
+    "Removendo peds spawnados...".to_owned()
+}
+
+pub fn spawned_ped_count() -> usize {
+    SPAWNED_PEDS.lock().map(|v| v.len()).unwrap_or(0)
+}
+
+pub fn request_teleport_to_partner() -> String {
+    if !is_ready() {
+        return "Native Invoker ainda inicializando.".to_owned();
+    }
+    enqueue(Action::TeleportToPartner);
+    "Teleportando até o parceiro (Jason / Lucia)...".to_owned()
 }
 
 #[inline]
@@ -808,6 +877,124 @@ unsafe fn run_action(action: Action, ped: ScrGuid) {
                 let _ = invoke(N_SET_GRAVITY_LEVEL, &mut ctx);
             }
             set_status(format!("Gravidade alterada: {label}!"));
+        }
+        Action::GiveWeaponCollection(hash, name) => {
+            let mut ctx = CallContext::new();
+            ctx.init_ptrs();
+            ctx.push_guid(ped);
+            ctx.push_u64(hash as u64);
+            ctx.push_u64(0x0665_32DDu64);
+            unsafe {
+                let _ = invoke(N_GIVE_WEAPON_COLLECTION, &mut ctx);
+            }
+            set_status(format!("Pacote de armas aplicado: {name}!"));
+        }
+        Action::EquipWeapon(hash, name) => {
+            let mut ctx = CallContext::new();
+            ctx.init_ptrs();
+            ctx.push_guid(ped);
+            ctx.push_u64(hash as u64);
+            ctx.push_bool(true);
+            unsafe {
+                let _ = invoke(N_SET_CURRENT_PED_WEAPON, &mut ctx);
+            }
+            let mut rctx = CallContext::new();
+            rctx.init_ptrs();
+            rctx.push_guid(ped);
+            unsafe {
+                let _ = invoke(N_REFILL_AMMO_CURRENT_WEAPON, &mut rctx);
+            }
+            set_status(format!("Arma equipada + munição cheia: {name}!"));
+        }
+        Action::RefillAmmo => {
+            let mut rctx = CallContext::new();
+            rctx.init_ptrs();
+            rctx.push_guid(ped);
+            let ok = (unsafe { invoke(N_REFILL_AMMO_CURRENT_WEAPON, &mut rctx) }) && rctx.ret_bool();
+            set_status(if ok {
+                "Munição da arma atual recarregada!".to_owned()
+            } else {
+                "Equipe uma arma de fogo primeiro para recarregar.".to_owned()
+            });
+        }
+        Action::SpawnClonePed => {
+            let mut mctx = CallContext::new();
+            mctx.init_ptrs();
+            mctx.push_guid(ped);
+            let model = if unsafe { invoke(N_ENTITY_MODEL, &mut mctx) } {
+                mctx.return_slots[0]
+            } else {
+                0
+            };
+            if model == 0 {
+                set_status("Não foi possível ler o modelo do personagem atual.".to_owned());
+                return;
+            }
+            let pos = unsafe { get_entity_coords(ped) }.unwrap_or_default();
+            let mut hctx = CallContext::new();
+            hctx.init_ptrs();
+            hctx.push_guid(ped);
+            let heading_deg = if unsafe { invoke(N_GET_ENTITY_HEADING, &mut hctx) } {
+                f32::from_bits(hctx.return_slots[0] as u32)
+            } else {
+                0.0
+            };
+            let rad = heading_deg.to_radians();
+            let target = NativeVec3 {
+                x: pos.x - rad.sin() * 2.5,
+                y: pos.y + rad.cos() * 2.5,
+                z: pos.z,
+                _pad: 0.0,
+            };
+            let mut cctx = CallContext::new();
+            cctx.init_ptrs();
+            cctx.push_u64(model);
+            cctx.push_vec3(target);
+            cctx.push_f32(heading_deg);
+            if unsafe { invoke(N_CREATE_PED, &mut cctx) } {
+                let spawned = cctx.ret_guid();
+                if unsafe { does_entity_exist(spawned) } {
+                    if let Ok(mut list) = SPAWNED_PEDS.lock() {
+                        list.push(spawned);
+                        set_status(format!("Clone/Companheiro spawnado na sua frente! (Total: {})", list.len()));
+                    }
+                    return;
+                }
+            }
+            set_status("Não foi possível spawnar o clone neste local.".to_owned());
+        }
+        Action::ClearSpawnedPeds => {
+            let mut removed = 0usize;
+            if let Ok(mut list) = SPAWNED_PEDS.lock() {
+                for p in list.drain(..) {
+                    if unsafe { does_entity_exist(p) } {
+                        let mut dctx = CallContext::new();
+                        dctx.init_ptrs();
+                        dctx.push_guid(p);
+                        unsafe {
+                            let _ = invoke(N_DELETE_ENTITY, &mut dctx);
+                        }
+                        removed += 1;
+                    }
+                }
+            }
+            set_status(format!("{removed} ped(s) spawnado(s) removido(s)."));
+        }
+        Action::TeleportToPartner => {
+            let mut pctx = CallContext::new();
+            pctx.init_ptrs();
+            if unsafe { invoke(N_GET_SECONDARY_PLAYER_PED, &mut pctx) } {
+                let partner = pctx.ret_guid();
+                if unsafe { does_entity_exist(partner) } {
+                    if let Some(pos) = unsafe { get_entity_coords(partner) } {
+                        let target = unsafe { get_player_target(ped) };
+                        unsafe { set_entity_coords(target, pos.x + 1.5, pos.y, pos.z + 0.5) };
+                        set_status(format!("Teleportado até o parceiro ({:.0}, {:.0}, {:.0})!", pos.x, pos.y, pos.z));
+                        return;
+                    }
+                }
+            }
+            set_status("Parceiro (Jason/Lucia) não está carregado no mundo agora.".to_owned());
         }
     }
 }

@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/contatoluisgibelli-star/GTA6-XUMA/releases/latest">
-    <img src="https://img.shields.io/badge/Baixar-GTA6--XUMA%20v3.1.1-22C55E?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar GTA6-XUMA para Windows" height="40">
+    <img src="https://img.shields.io/badge/Baixar-GTA6--XUMA%20v3.2.0-22C55E?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar GTA6-XUMA para Windows" height="40">
   </a>
   <br><br>
   <a href="https://github.com/contatoluisgibelli-star/GTA6-XUMA/releases">
@@ -65,10 +65,13 @@
 - **Sincronização Upstream (`⬇ MOTOR UPSTREAM`)**: busca automaticamente a última versão compatível do `larp` (NVIDIA) ou `larp-amd` (AMD) com backup automático antes de atualizar.
 - **Warm-Up Silencioso em 2º Plano**: pré-compila os shaders mostrando progresso real (`0% → 100%`) no Launcher sem precisar abrir a janela do jogo.
 
-### 2. XUMA Mod Menu In-Game (`[F4]` ou `RB + D-Pad Esquerda`)
-- **Jogador**: Modo Deus (Vida Infinita via ECS), Curar Personagem.
-- **Teleporte**: **Teleportar para Ponto Marcado no Mapa (Waypoint)** com sincronização completa de física/ECS (sem voltar atrás) + **3 slots** de posição salva.
-- **Câmera**: Modo Primeira Pessoa e Câmera Livre em Veículos.
+### 2. XUMA Mod Menu In-Game (`[F4]` ou `RB + D-Pad Esquerda`) — 6 Abas via RAGE Native Invoker Real
+- **Jogador**: Modo Deus (Invencível), Curar + Stamina 100%, Nunca Procurado (`0★`), Limpar Polícia, Veículo Indestrutível + Reparar 100%, Primeira Pessoa, Câmera Livre e 3 Slots de Posição.
+- **Veículos (329 modelos em 25 categorias)**: Super, Esportivos, Clássicos, Muscle, SUVs, Motos, Helicópteros, Aviões, Barcos, Polícia/Emergência e mais — com scroll suave e troca rápida de categoria (`← / →`).
+- **Armas (Pacotes + 106 armas em 10 categorias)**: LoadOut Completo, Equip, MELEE, Munição Infinita, Recarregar e todas as 106 armas separadas por categoria.
+- **Skins / Peds**: Spawnar Clone/Companheiro, Teleportar até o Parceiro (Jason/Lucia) e Remover Peds Spawnados.
+- **Teleporte**: **Ponto Marcado no Mapa (Waypoint — controle e mouse)** nativo sem voltar atrás + Subir/Descer + 3 Slots.
+- **Mundo**: Hora do Dia, Congelar Relógio, Clima (7 opções), Slow-Mo, Gravidade e Polícia (`3★ / 5★ / 0★`).
 
 ### 3. Multi-Conta Xbox & Gerenciador de Saves
 - **Seletor de Conta Nativo (`[Y]` na tela inicial e no topo do Launcher)**: suporta até 16 contas/perfis locais com saves totalmente isolados (`saves/<XUID>/`) e importação automática da Gamertag do Windows Xbox App.

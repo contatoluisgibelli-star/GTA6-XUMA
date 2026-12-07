@@ -39,6 +39,7 @@ pub mod runtime;
 pub mod mapmouse;
 pub mod settings;
 pub mod vehicle;
+pub mod xuma_catalog;
 pub mod xuma_mod;
 pub mod xuma_natives;
 
