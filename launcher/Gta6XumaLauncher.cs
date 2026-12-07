@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.0.4";
+        public const string Version = "3.1.0";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -2646,7 +2646,7 @@ namespace Gta6XumaLauncher
             var footDock = new DockPanel();
             footDock.Children.Add(new TextBlock
             {
-                Text = "GTA6-XUMA v" + AppMeta.Version + "  ·  Engine larp-xuma 1.2.3 (NVIDIA + AMD) · Mod Menu F4",
+                Text = "GTA6-XUMA v" + AppMeta.Version + "  ·  Engine LarpCity 1.2.4 (NVIDIA + AMD) · Mod Menu F4",
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 11,
                 Foreground = BrushHex("#64748B"),

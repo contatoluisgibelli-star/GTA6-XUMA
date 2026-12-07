@@ -290,24 +290,22 @@ impl Look {
     }
 }
 
-// GTA6-XUMA visual palette (deep navy/slate glass + Vice City cyan/emerald/pink)
-const BACKGROUND: [u8; 3] = [11, 16, 27];       // #0B101B
-const BORDER: [u8; 3] = [36, 50, 74];           // #24324A
-const ACCENT_CYAN: [u8; 3] = [56, 189, 248];    // #38BDF8
-const TITLE_BAND: [u8; 3] = [17, 23, 34];       // #111722
-const SELECTED_BAND: [u8; 3] = [22, 43, 71];    // #162B47
-const RULE: [u8; 3] = [30, 40, 58];             // #1E283A
-const MARK: [u8; 3] = [248, 250, 252];          // #F8FAFC
+const BACKGROUND: [u8; 3] = [16, 18, 24];
+const BORDER: [u8; 3] = [58, 74, 102];
+const TITLE_BAND: [u8; 3] = [26, 32, 46];
+const SELECTED_BAND: [u8; 3] = [36, 54, 86];
+const RULE: [u8; 3] = [46, 54, 70];
+const MARK: [u8; 3] = [238, 241, 246];
 
 fn tone(tone: Tone) -> [u8; 3] {
     match tone {
-        Tone::Heading => [248, 250, 252],       // #F8FAFC
-        Tone::Text => [226, 232, 240],          // #E2E8F0
-        Tone::Dim => [148, 163, 184],           // #94A3B8
-        Tone::Value => [56, 189, 248],          // #38BDF8 (XUMA cyan)
-        Tone::Fixed => [251, 191, 36],          // #FBBF24 (XUMA amber)
-        Tone::Now => [52, 211, 153],            // #34D399 (XUMA emerald)
-        Tone::Later => [244, 114, 182],         // #F472B6 (XUMA rose/pink)
+        Tone::Heading => [238, 241, 246],
+        Tone::Text => [214, 220, 230],
+        Tone::Dim => [128, 138, 152],
+        Tone::Value => [146, 210, 255],
+        Tone::Fixed => [228, 182, 100],
+        Tone::Now => [132, 204, 148],
+        Tone::Later => [212, 170, 112],
         Tone::Rgb(colour) => colour,
     }
 }
@@ -377,11 +375,10 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         }
     };
     if look.border {
-        let accent_h = px(3).max(one);
-        fill(0, 0, width, accent_h, ACCENT_CYAN);
+        fill(0, 0, width, one, BORDER);
         fill(0, height - one, width, height, BORDER);
-        fill(0, accent_h, one, height, BORDER);
-        fill(width - one, accent_h, width, height, BORDER);
+        fill(0, 0, one, height, BORDER);
+        fill(width - one, 0, width, height, BORDER);
     }
     let mut y = top(panel, &look);
     // Text, drawn once the bands are down: column, top before scaling, the
@@ -391,19 +388,8 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         let rh = row_height(&row.band, &look);
         let (y0, y1) = (px(y), px(y + rh));
         match &row.band {
-            Band::Title => {
-                fill(one, y0.max(px(3)), width - one, y1, TITLE_BAND);
-                if y1 > one {
-                    fill(one, y1 - one, width - one, y1, RULE);
-                }
-            }
-            Band::Selected => {
-                let left = px(look.margin / 2);
-                let right = width - px(look.margin / 2);
-                let pill_w = px(3).max(one);
-                fill(left, y0, right, y1, SELECTED_BAND);
-                fill(left, y0, (left + pill_w).min(right), y1, ACCENT_CYAN);
-            }
+            Band::Title => fill(one, y0, width - one, y1, TITLE_BAND),
+            Band::Selected => fill(px(look.margin / 2), y0, width - px(look.margin / 2), y1, SELECTED_BAND),
             Band::Rule => {
                 let line = px(y + rh / 2);
                 fill(px(look.margin), line, width - px(look.margin), line + one, RULE);

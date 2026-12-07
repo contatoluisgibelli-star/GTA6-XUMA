@@ -130,11 +130,12 @@ fn should_bypass_auto_center() -> bool {
     should_bypass_auto_center_at(mode, LAST_MOUSE_MOVE_US.load(Ordering::Relaxed), now_us())
 }
 
-/// Updates the live vehicle camera auto-center mode (used by `F10 -> Controls`).
+/// Reads the live vehicle camera auto-center mode.
 pub fn auto_center_mode() -> AutoCenterMode {
     AutoCenterMode::from_u8(AUTO_CENTER_MODE.load(Ordering::Relaxed))
 }
 
+/// Updates the live vehicle camera auto-center mode (used by `F1 -> Controls`).
 pub fn set_auto_center_mode(mode: AutoCenterMode) {
     AUTO_CENTER_MODE.store(mode as u8, Ordering::Release);
 }
@@ -205,6 +206,9 @@ pub unsafe fn install(blake3_hex: &str, base: usize) {
     let hook_auto_center = ac_mode != AutoCenterMode::On || crate::mousehook::active();
     let weapon_read = mouse::weapon_read_wanted();
     let flight_keys = mouse::flight_keys_wanted();
+    if !driving && !hook_auto_center && !weapon_read && !flight_keys {
+        return;
+    }
     if !blake3_hex.to_ascii_lowercase().starts_with(BUILD_1_0_2_1) {
         tracing::warn!(
             "vehicle controls: not for this build, keyboard driving and the auto-center switch stay off"
@@ -212,9 +216,6 @@ pub unsafe fn install(blake3_hex: &str, base: usize) {
         return;
     }
     BASE.store(base, Ordering::Release);
-    if !driving && !hook_auto_center && !weapon_read && !flight_keys {
-        return;
-    }
     AUTO_CENTER_MODE.store(ac_mode as u8, Ordering::Release);
     if driving {
         KEYBOARD_DRIVING.store(true, Ordering::Relaxed);
@@ -700,8 +701,124 @@ pub fn is_unarmed() -> Option<bool> {
     unarmed
 }
 
-/// Live player snapshot read from build 1.0.2.1's verified globals (`LOCAL_PLAYER` + ECS).
-#[derive(Clone, Copy, Debug)]
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_u64(buf: &mut [u8], off: usize, val: u64) {
+        buf[off..off + 8].copy_from_slice(&val.to_ne_bytes());
+    }
+
+    fn write_u32(buf: &mut [u8], off: usize, val: u32) {
+        buf[off..off + 4].copy_from_slice(&val.to_ne_bytes());
+    }
+
+    #[test]
+    fn auto_center_mode_delays_for_1_5s_and_cycles() {
+        assert!(!should_bypass_auto_center_at(AutoCenterMode::On, 100, 200));
+        assert!(should_bypass_auto_center_at(AutoCenterMode::Off, 0, 10_000_000));
+        // Auto mode: no mouse motion yet -> allow centering.
+        assert!(!should_bypass_auto_center_at(AutoCenterMode::Auto, 0, 500_000));
+        // Within 1.5 s of mouse motion -> hold camera free.
+        assert!(should_bypass_auto_center_at(
+            AutoCenterMode::Auto,
+            1_000_000,
+            2_499_999
+        ));
+        // At/after 1.5 s idle -> smoothly auto-center.
+        assert!(!should_bypass_auto_center_at(
+            AutoCenterMode::Auto,
+            1_000_000,
+            2_500_000
+        ));
+        AUTO_CENTER_MODE.store(AutoCenterMode::On as u8, Ordering::SeqCst);
+        assert_eq!(cycle_auto_center(), AutoCenterMode::Auto);
+        assert_eq!(cycle_auto_center(), AutoCenterMode::Off);
+        assert_eq!(cycle_auto_center(), AutoCenterMode::On);
+    }
+
+    #[test]
+    fn cinematic_camera_active_matches_dominant_director_pointer() {
+        let mut arena = vec![0u8; CAM_GAMEPLAY_DIRECTOR + 16];
+        let base = arena.as_ptr() as usize;
+        let mut cin_a = vec![0u64; 0x60];
+        let mut cin_b = vec![0u64; 0x60];
+        let gameplay = vec![0u64; 0x60];
+        let other = vec![0u64; 0x60];
+        let set_rs = |dir: &mut Vec<u64>, val: u32| {
+            // SAFETY: `dir` holds 0x60 u64s (0x300 bytes), covering `+0x258`.
+            let bytes = unsafe {
+                std::slice::from_raw_parts_mut(dir.as_mut_ptr().cast::<u8>(), dir.len() * 8)
+            };
+            write_u32(bytes, CAM_DIR_RENDER_STATE_OFF as usize, val);
+        };
+        set_rs(&mut cin_a, 3);
+        set_rs(&mut cin_b, 3);
+        let cin_a_ptr = cin_a.as_ptr() as u64;
+        let cin_b_ptr = cin_b.as_ptr() as u64;
+        let game_ptr = gameplay.as_ptr() as u64;
+        let other_ptr = other.as_ptr() as u64;
+        unsafe {
+            assert!(!cinematic_camera_active_in(base).0);
+            write_u64(&mut arena, CAM_GAMEPLAY_DIRECTOR, game_ptr);
+            write_u64(&mut arena, CAM_CINEMATIC_DIRECTOR, cin_a_ptr);
+            write_u64(&mut arena, CAM_CINEMATIC_ALT_DIRECTOR, cin_b_ptr);
+            write_u64(&mut arena, CAM_DOMINANT_DIRECTOR, game_ptr);
+            assert!(!cinematic_camera_active_in(base).0);
+            write_u64(&mut arena, CAM_DOMINANT_DIRECTOR, cin_a_ptr);
+            assert_eq!(cinematic_camera_active_in(base), (true, "cinematic_1470"));
+            write_u64(&mut arena, CAM_DOMINANT_DIRECTOR, cin_b_ptr);
+            assert_eq!(cinematic_camera_active_in(base), (true, "cinematic_1478"));
+            write_u64(&mut arena, CAM_DOMINANT_DIRECTOR, game_ptr);
+            set_rs(&mut cin_b, 1);
+            assert_eq!(cinematic_camera_active_in(base), (true, "cinematic_1478"));
+            set_rs(&mut cin_b, 3);
+            write_u64(&mut arena, CAM_DOMINANT_DIRECTOR, other_ptr);
+            assert_eq!(cinematic_camera_active_in(base), (true, "non_gameplay"));
+            write_u64(&mut arena, CAM_GAMEPLAY_DIRECTOR, 0);
+            write_u64(&mut arena, CAM_CINEMATIC_DIRECTOR, 0x100);
+            write_u64(&mut arena, CAM_CINEMATIC_ALT_DIRECTOR, 0x100);
+            write_u64(&mut arena, CAM_DOMINANT_DIRECTOR, 0x100);
+            assert!(!cinematic_camera_active_in(base).0);
+        }
+    }
+
+    #[test]
+    fn equipped_weapon_hash_detects_unarmed_and_pistol() {
+        let mut arena = vec![0u8; PED_COMP_POOLS + 16];
+        let mut player = vec![0u8; 0x100];
+        player[0x30] = ENTITY_TYPE_PED;
+        let ped_idx = 1usize;
+        let ped_handle = 0x0046_0000 | ped_idx as u32;
+        write_u32(&mut player, 0x9c, ped_handle);
+
+        let stride = PED_COMP_WEAPON + 2;
+        let mut comp_map = vec![0xffffu16; (ped_idx + 1) * stride];
+        comp_map[ped_idx * stride + PED_COMP_WEAPON] = 0;
+
+        let elem_size = 0x1930usize;
+        let mut comp_pool = vec![0u8; elem_size];
+        write_u32(&mut comp_pool, PED_WEAPON_HASH_OFF as usize, WEAPON_UNARMED_HASH);
+
+        let mut pools = vec![0u64; stride * 2];
+        pools[PED_COMP_WEAPON * 2] = comp_pool.as_ptr() as u64;
+        pools[PED_COMP_WEAPON * 2 + 1] = elem_size as u64;
+
+        write_u64(&mut arena, LOCAL_PLAYER, player.as_ptr() as u64);
+        write_u32(&mut arena, PED_COMP_STRIDE, stride as u32);
+        write_u64(&mut arena, PED_COMP_MAP, comp_map.as_ptr() as u64);
+        write_u64(&mut arena, PED_COMP_POOLS, pools.as_ptr() as u64);
+
+        let base = arena.as_ptr() as usize;
+        // SAFETY: `arena` covers all `.data` globals read by `equipped_weapon_hash_in`.
+        unsafe {
+            assert_eq!(equipped_weapon_hash_in(base), Some(WEAPON_UNARMED_HASH));
+            write_u32(&mut comp_pool, PED_WEAPON_HASH_OFF as usize, 0xd5dc_4865);
+            assert_eq!(equipped_weapon_hash_in(base), Some(0xd5dc_4865));
+        }
+    }
+}
+
 pub struct LivePlayerSnapshot {
     pub base: usize,
     pub ped_ptr: u64,
@@ -1079,3 +1196,4 @@ mod tests {
         }
     }
 }
+

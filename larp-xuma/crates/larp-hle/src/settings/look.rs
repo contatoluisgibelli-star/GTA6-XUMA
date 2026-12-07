@@ -90,7 +90,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
             ("look.section.mouse", &["+sensitivity", "+invert_y", "+wheel_invert"]),
             ("look.section.camera", &["first_person", "+vehicle_auto_center"]),
             ("look.section.vehicle", &["*keyboard_driving"]),
-            ("look.section.pad", &["+controls", "+prompts", "+ds_triggers"]),
+            ("look.section.pad", &["+controls", "+prompts", "+ds_triggers", "+ds_trigger_strength", "+ds_lightbar", "+ds_haptics", "+haptics_gain"]),
         ],
     ),
     (
@@ -140,6 +140,7 @@ fn untested_tab(key: &str) -> usize {
         || key.contains("mip")
         || key.contains("cull")
         || key.contains("decoration")
+        || key == "object_detail_distance"
     {
         2
     } else {
@@ -756,7 +757,16 @@ fn view(s: &State) -> View {
         Some(&Item::Start(i)) => {
             let o = &super::extra::STARTS[i];
             let at = super::extra::current(s, i);
-            let mut notes = if matches!(o.key, "display_mode" | "graphics_preset") || o.key.starts_with("panel_") {
+            let mut notes = if matches!(
+                o.key,
+                "display_mode"
+                    | "graphics_preset"
+                    | "ds_trigger_strength"
+                    | "ds_lightbar"
+                    | "haptics_gain"
+            ) || o.key.starts_with("panel_")
+                || (o.key == "ds_haptics" && crate::modules::gameinput::dualsense_haptics_live())
+            {
                 Vec::new()
             } else {
                 vec![t("look.console.next").to_owned()]
@@ -969,17 +979,16 @@ pub(super) fn show(s: &State) -> bool {
 
 type Rgb = (u8, u8, u8);
 
-// GTA6-XUMA Dark Glass + Vice City Cyan palette
-const PLUM_TL: Rgb = (0x0F, 0x17, 0x2A); // Deep Slate Navy top-left
-const PLUM_BL: Rgb = (0x09, 0x0D, 0x16); // Obsidian Navy bottom-left
-const PLUM_TR: Rgb = (0x16, 0x32, 0x4F); // Subtle Cyan-Navy glow top-right
-const PLUM_BR: Rgb = (0x0D, 0x15, 0x26); // Deep Navy bottom-right
-const WHITE: Rgb = (0xF8, 0xFA, 0xFC);   // Crisp UI White (#F8FAFC)
-const IVORY: Rgb = (0xE2, 0xE8, 0xF0);   // Soft Slate White (#E2E8F0)
-const LILAC: Rgb = (0x94, 0xA3, 0xB8);   // Slate Muted (#94A3B8)
-const INK: Rgb = (0x0B, 0x10, 0x1B);     // Deep Dark Ink on active pills (#0B101B)
-const PINK: Rgb = (0x38, 0xBD, 0xF8);    // XUMA Neon Cyan accent (#38BDF8)
-const DIM: Rgb = (0x64, 0x74, 0x8B);     // Subtle Divider / Hint (#64748B)
+const PLUM_TL: Rgb = (0x0F, 0x17, 0x2A);
+const PLUM_BL: Rgb = (0x09, 0x0D, 0x16);
+const PLUM_TR: Rgb = (0x16, 0x32, 0x4F);
+const PLUM_BR: Rgb = (0x0E, 0x24, 0x39);
+const WHITE: Rgb = (0xF8, 0xFA, 0xFC);
+const IVORY: Rgb = (0xE2, 0xE8, 0xF0);
+const LILAC: Rgb = (0x93, 0xC5, 0xFD);
+const INK: Rgb = (0x09, 0x10, 0x1D);
+const PINK: Rgb = (0x38, 0xBD, 0xF8);
+const DIM: Rgb = (0x94, 0xA3, 0xB8);
 
 const TITLE_FACE: &str = "Bahnschrift SemiBold Condensed";
 const HEAD_FACE: &str = "Bahnschrift SemiBold Condensed";
@@ -1736,7 +1745,8 @@ mod tests {
         assert_eq!(untested_tab("shadow_soft_shadows"), 1);
         assert_eq!(untested_tab("rt_local_shadows"), 1);
         assert_eq!(untested_tab("water_quality"), 3);
-        assert_eq!(untested_tab("tex_lod_scale_hd"), 2);
+        assert_eq!(untested_tab("texture_distance_hd_models"), 2);
+        assert_eq!(untested_tab("object_detail_distance"), 2);
         assert_eq!(untested_tab("lighting_quality"), 0);
     }
 
