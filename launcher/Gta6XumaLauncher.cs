@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.4.2";
+        public const string Version = "3.4.3";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -6127,6 +6127,10 @@ namespace Gta6XumaLauncher
 
             var args = new StringBuilder();
             args.Append("run \"").Append(_cfg.GameExePath).Append("\" --console ").Append(consoleArg).Append(" --execute");
+            if (isDilih && vramRounded <= 8)
+            {
+                args.Append(" --stream-budget 2000");
+            }
 
             var psi = new ProcessStartInfo
             {
@@ -6159,6 +6163,11 @@ namespace Gta6XumaLauncher
                     psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = dilihShaderDir;
                 else if (Directory.Exists(fallbackShaderDir))
                     psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = fallbackShaderDir;
+                if (vramRounded <= 8)
+                {
+                    psi.EnvironmentVariables["LARP_TEX_BLOCK_MB"] = "auto";
+                    psi.EnvironmentVariables["LARP_MEM_TRIM_PCT"] = "88";
+                }
             }
             else
             {
@@ -6287,6 +6296,22 @@ namespace Gta6XumaLauncher
                         : "1920x1080";
                     setKey("resolution", resStr);
                     setKey("upscaler", IsAmdGpu() ? "fsr" : "dlss");
+                    if (isDilih)
+                    {
+                        if (!map.ContainsKey("shadow_soft_shadows") || map["shadow_soft_shadows"] == "default")
+                            setKey("shadow_soft_shadows", "high");
+                        if (!map.ContainsKey("rt_directional_shadows") || map["rt_directional_shadows"] == "default")
+                            setKey("rt_directional_shadows", "medium");
+                        if (!map.ContainsKey("rt_local_shadows") || map["rt_local_shadows"] == "default")
+                            setKey("rt_local_shadows", "low");
+                        int vramGb = _hwReport != null ? (int)Math.Round(_hwReport.VramGb) : 8;
+                        if (vramGb <= 8)
+                        {
+                            setKey("texture_detail", "1 level down");
+                            setKey("global_illumination_quality", "medium");
+                            setKey("upscaler_mode", "balanced");
+                        }
+                    }
                     string uMode = (dlssMode ?? "quality").Trim().ToLowerInvariant();
                     if (uMode == "ultra_performance") uMode = "ultra-performance";
                     setKey("upscaler_mode", uMode);
@@ -6957,6 +6982,7 @@ namespace Gta6XumaLauncher
         }
     }
 }
+
 
 
 
