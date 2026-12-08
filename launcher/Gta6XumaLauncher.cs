@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.4.1";
+        public const string Version = "3.4.2";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -366,7 +366,7 @@ namespace Gta6XumaLauncher
         {
             try
             {
-                string root = System.IO.Path.GetPathRoot(LauncherConfig.VictoryHome);
+                string root = System.IO.Path.GetPathRoot(LauncherConfig.XumaHome);
                 if (!string.IsNullOrEmpty(root)) return root.TrimEnd('\\');
             }
             catch { }
@@ -377,7 +377,7 @@ namespace Gta6XumaLauncher
         {
             try
             {
-                string root = System.IO.Path.GetPathRoot(LauncherConfig.VictoryHome);
+                string root = System.IO.Path.GetPathRoot(LauncherConfig.XumaHome);
                 var di = new DriveInfo(root);
                 if (di.IsReady) return di.AvailableFreeSpace / (1024.0 * 1024.0 * 1024.0);
             }
@@ -390,14 +390,14 @@ namespace Gta6XumaLauncher
             try
             {
                 var roots = new List<string>();
-                if (!string.IsNullOrEmpty(LauncherConfig.VictoryHome)) roots.Add(LauncherConfig.VictoryHome);
-                string envHome = Environment.GetEnvironmentVariable("VICTORY_HOME");
+                if (!string.IsNullOrEmpty(LauncherConfig.XumaHome)) roots.Add(LauncherConfig.XumaHome);
+                string envHome = Environment.GetEnvironmentVariable("XUMA_HOME");
                 if (!string.IsNullOrEmpty(envHome)) roots.Add(envHome);
-                string localVictory = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "victory");
-                roots.Add(localVictory);
-                string besideVictory = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "victory");
-                roots.Add(besideVictory);
+                string localXuma = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GTA6-XUMA");
+                roots.Add(localXuma);
+                string besideXuma = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GTA6-XUMA");
+                roots.Add(besideXuma);
 
                 string[] subNames = new[] { "cache", "shaders", "pipelines", "shader-cache" };
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -416,7 +416,7 @@ namespace Gta6XumaLauncher
                             try { total += new FileInfo(f).Length; } catch { }
                         }
                     }
-                    // Also count top-level .bin/.pso/.cache pipeline library files inside VictoryHome/data
+                    // Also count top-level .bin/.pso/.cache pipeline library files inside XumaHome/data
                     string dataDir = System.IO.Path.Combine(normRoot, "data");
                     if (Directory.Exists(dataDir))
                     {
@@ -748,10 +748,10 @@ namespace Gta6XumaLauncher
             sb.AppendLine("- **Recomendado pelo Analisador:** `" + hw.RecommendedTitle + "`");
             sb.AppendLine();
 
-            // Parse latest play log metrics (check %LOCALAPPDATA%\victory\logs AND %VICTORY_HOME%\logs, any *.log)
+            // Parse latest play log metrics (check %LOCALAPPDATA%\victory\logs AND %XUMA_HOME%\logs, any *.log)
             var logDirs = new List<string>();
-            logDirs.Add(System.IO.Path.Combine(LauncherConfig.VictoryHome, "logs"));
-            string envHome = Environment.GetEnvironmentVariable("VICTORY_HOME");
+            logDirs.Add(System.IO.Path.Combine(LauncherConfig.XumaHome, "logs"));
+            string envHome = Environment.GetEnvironmentVariable("XUMA_HOME");
             if (!string.IsNullOrEmpty(envHome))
             {
                 string envLogs = System.IO.Path.Combine(envHome.Trim(), "logs");
@@ -773,7 +773,7 @@ namespace Gta6XumaLauncher
                     }
                 }
                 latestLog = allLogs
-                    .OrderByDescending(f => f.Name.StartsWith("victory-nvidia-play-", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                    .OrderByDescending(f => f.Name.StartsWith("xuma-nvidia-play-", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                     .ThenByDescending(f => f.LastWriteTime)
                     .FirstOrDefault();
             }
@@ -782,7 +782,7 @@ namespace Gta6XumaLauncher
             sb.AppendLine("### Métricas da Última Gameplay");
             if (latestLog == null || !latestLog.Exists)
             {
-                sb.AppendLine("_Nenhum log de gameplay encontrado ainda em `%LOCALAPPDATA%\\victory\\logs`._");
+                sb.AppendLine("_Nenhum log de gameplay encontrado ainda em `%LOCALAPPDATA%\\GTA6-XUMA\\logs`._");
             }
             else
             {
@@ -829,7 +829,7 @@ namespace Gta6XumaLauncher
                             else if (line.IndexOf("the card's clock per frame:", StringComparison.Ordinal) >= 0) lastCardClock = line;
                             else if (line.IndexOf("the card's time per frame by kind", StringComparison.Ordinal) >= 0) lastCardMeter = line;
                             else if (line.IndexOf("host copies in the card's memory:", StringComparison.Ordinal) >= 0) lastHostCopies = line;
-                            else if (line.IndexOf("(VICTORY_THIN):", StringComparison.Ordinal) >= 0)
+                            else if (line.IndexOf("(XUMA_THIN):", StringComparison.Ordinal) >= 0)
                             {
                                 lastThin = line;
                                 var m = Regex.Match(line, @"in\s+([0-9]+(?:\.[0-9]+)?)\s+ms");
@@ -856,7 +856,7 @@ namespace Gta6XumaLauncher
                 }
 
                 if (thinCount > 0)
-                    sb.AppendLine(string.Format("- **VICTORY_THIN (tradução CPU):** média `{0:0.0} ms` · pico `{1:0.0} ms` ({2} amostras)", thinSum / thinCount, thinMax, thinCount));
+                    sb.AppendLine(string.Format("- **XUMA_THIN (tradução CPU):** média `{0:0.0} ms` · pico `{1:0.0} ms` ({2} amostras)", thinSum / thinCount, thinMax, thinCount));
                 if (oomCount > 0)
                     sb.AppendLine(string.Format("- **Erros 0x8007000E (OOM):** `{0}` ocorrências", oomCount));
 
@@ -882,8 +882,8 @@ namespace Gta6XumaLauncher
             // Include sanitized crash log summary if any crash happened
             try
             {
-                string dataRoot = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data");
-                if (!Directory.Exists(dataRoot)) dataRoot = System.IO.Path.Combine(LauncherConfig.VictoryHome, "data");
+                string dataRoot = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data");
+                if (!Directory.Exists(dataRoot)) dataRoot = System.IO.Path.Combine(LauncherConfig.XumaHome, "data");
                 if (Directory.Exists(dataRoot))
                 {
                     var crashFiles = new List<FileInfo>();
@@ -912,15 +912,15 @@ namespace Gta6XumaLauncher
             }
             catch { }
 
-            // Sanitized victory-settings.txt
-            if (File.Exists(LauncherConfig.VictorySettingsPath))
+            // Sanitized xuma-settings.ini
+            if (File.Exists(LauncherConfig.XumaSettingsPath))
             {
                 try
                 {
-                    string rawSettings = File.ReadAllText(LauncherConfig.VictorySettingsPath, Encoding.UTF8);
+                    string rawSettings = File.ReadAllText(LauncherConfig.XumaSettingsPath, Encoding.UTF8);
                     bundle.SanitizedSettings = SanitizeText(rawSettings);
                     sb.AppendLine();
-                    sb.AppendLine("<details><summary>victory-settings.txt (sanitizado)</summary>");
+                    sb.AppendLine("<details><summary>xuma-settings.ini (sanitizado)</summary>");
                     sb.AppendLine();
                     sb.AppendLine("```ini");
                     sb.AppendLine(bundle.SanitizedSettings.Trim());
@@ -1129,38 +1129,38 @@ namespace Gta6XumaLauncher
         public bool WarmupCompleted = false;
         public bool ShowDebugConsole = false;
 
-        public static string VictoryHome
+        public static string XumaHome
         {
             get
             {
                 string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                return System.IO.Path.Combine(local, "victory");
+                return System.IO.Path.Combine(local, "GTA6-XUMA");
             }
         }
 
         public static string ConfigPath
         {
-            get { return System.IO.Path.Combine(VictoryHome, "gta6-xuma-launcher.ini"); }
+            get { return System.IO.Path.Combine(XumaHome, "gta6-xuma-launcher.ini"); }
         }
 
-        public static string VictorySettingsPath
+        public static string XumaSettingsPath
         {
-            get { return System.IO.Path.Combine(VictoryHome, "victory-settings.txt"); }
+            get { return System.IO.Path.Combine(XumaHome, "xuma-settings.ini"); }
         }
 
         public static string BackupsDir
         {
-            get { return System.IO.Path.Combine(VictoryHome, "save-backups"); }
+            get { return System.IO.Path.Combine(XumaHome, "save-backups"); }
         }
 
-        public static Dictionary<string, string> ReadVictorySettingsMap()
+        public static Dictionary<string, string> ReadXumaSettingsMap()
         {
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                if (File.Exists(VictorySettingsPath))
+                if (File.Exists(XumaSettingsPath))
                 {
-                    foreach (var raw in File.ReadAllLines(VictorySettingsPath))
+                    foreach (var raw in File.ReadAllLines(XumaSettingsPath))
                     {
                         var line = raw.Trim();
                         if (line.Length == 0 || line.StartsWith("#")) continue;
@@ -1218,20 +1218,20 @@ namespace Gta6XumaLauncher
                 cfg.UpdateRepo = AppMeta.DefaultUpdateRepo;
             }
 
-            // Sync with victory-settings.txt if user edited controls/prompts in F1 menu
-            var vmap = ReadVictorySettingsMap();
+            // Sync with xuma-settings.ini if user edited controls/prompts in F1 menu
+            var vmap = ReadXumaSettingsMap();
             string vCtrl;
-            if (vmap.TryGetValue("VICTORY_CONTROLS", out vCtrl))
+            if (vmap.TryGetValue("XUMA_CONTROLS", out vCtrl))
             {
                 cfg.ControlsMode = NormalizeChoice(vCtrl);
             }
             string vPrompts;
-            if (vmap.TryGetValue("VICTORY_PROMPTS", out vPrompts))
+            if (vmap.TryGetValue("XUMA_PROMPTS", out vPrompts))
             {
                 cfg.PromptsLayout = NormalizeChoice(vPrompts);
             }
             string vLocale;
-            if (vmap.TryGetValue("VICTORY_LOCALE", out vLocale))
+            if (vmap.TryGetValue("XUMA_LOCALE", out vLocale))
             {
                 cfg.GameLocale = LocaleHelper.NormalizeLocale(vLocale);
             }
@@ -1258,7 +1258,7 @@ namespace Gta6XumaLauncher
         {
             try
             {
-                Directory.CreateDirectory(VictoryHome);
+                Directory.CreateDirectory(XumaHome);
                 var sb = new StringBuilder();
                 sb.AppendLine("# GTA6-XUMA Launcher Configuration");
                 sb.AppendLine("GAME_EXE=" + (GameExePath ?? ""));
@@ -1374,7 +1374,7 @@ namespace Gta6XumaLauncher
     {
         private LauncherConfig _cfg;
         private string _engineDir;
-        private string _victoryExe;
+        private string _runtimeExe;
         private Process _activeProcess;
         private bool _isWarming = false;
         private bool _isDownloadingSdk = false;
@@ -1514,7 +1514,7 @@ namespace Gta6XumaLauncher
         public MainWindow()
         {
             _engineDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-            _victoryExe = FindVictoryExe(_engineDir);
+            _runtimeExe = FindRuntimeExe(_engineDir);
             _cfg = LauncherConfig.Load();
 
             Title = "GTA6-XUMA";
@@ -1603,7 +1603,7 @@ namespace Gta6XumaLauncher
             catch { }
         }
 
-        private static string FindVictoryExe(string dir)
+        private static string FindRuntimeExe(string dir)
         {
             string[] candidates = new[]
             {
@@ -2015,11 +2015,11 @@ namespace Gta6XumaLauncher
                 _cfg.Save();
                 if (!chosen.IsCustom)
                 {
-                    WriteVictorySettings(chosen);
+                    WriteXumaSettings(chosen);
                 }
                 else
                 {
-                    UpdateVictorySettingKeys();
+                    UpdateXumaSettingKeys();
                 }
                 UpdateActiveProfileBanner();
             };
@@ -2331,7 +2331,7 @@ namespace Gta6XumaLauncher
                 if (_syncingUi || _controlsBox.SelectedIndex < 0) return;
                 _cfg.ControlsMode = ControllerDetector.ControlsChoices[_controlsBox.SelectedIndex].Value;
                 _cfg.Save();
-                UpdateVictorySettingKeys();
+                UpdateXumaSettingKeys();
                 UpdateActiveProfileBanner();
             };
             ctrlCol.Children.Add(_controlsBox);
@@ -2361,7 +2361,7 @@ namespace Gta6XumaLauncher
                 if (_syncingUi || _promptsBox.SelectedIndex < 0) return;
                 _cfg.PromptsLayout = ControllerDetector.PromptsChoices[_promptsBox.SelectedIndex].Value;
                 _cfg.Save();
-                UpdateVictorySettingKeys();
+                UpdateXumaSettingKeys();
                 UpdateActiveProfileBanner();
             };
             promptCol.Children.Add(_promptsBox);
@@ -2393,7 +2393,7 @@ namespace Gta6XumaLauncher
                 if (_syncingUi || _gameLangBox.SelectedIndex < 0) return;
                 _cfg.GameLocale = _gameLocaleChoices[_gameLangBox.SelectedIndex].Value;
                 _cfg.Save();
-                UpdateVictorySettingKeys();
+                UpdateXumaSettingKeys();
                 UpdateActiveProfileBanner();
             };
             langCol.Children.Add(_gameLangBox);
@@ -3236,7 +3236,7 @@ namespace Gta6XumaLauncher
             openLogsBtn.Template = MakeRoundedButtonTemplate(6, "#1E293B", "#2E3F5C", "#161E2C");
             openLogsBtn.Click += (s, e) =>
             {
-                string logs = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data");
+                string logs = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data");
                 Directory.CreateDirectory(logs);
                 Process.Start("explorer.exe", logs);
             };
@@ -3366,7 +3366,7 @@ namespace Gta6XumaLauncher
                 if (_setHostFloatChk != null) _cfg.NvidiaHostFloat = _setHostFloatChk.IsChecked == true;
                 if (_setNoHoldChk != null) _cfg.SkipPipelineHold = _setNoHoldChk.IsChecked == true;
                 _cfg.Save();
-                UpdateVictorySettingKeys();
+                UpdateXumaSettingKeys();
                 _syncingUi = true;
                 _controlsBox.SelectedIndex = ControllerDetector.IndexOf(ControllerDetector.ControlsChoices, _cfg.ControlsMode);
                 _promptsBox.SelectedIndex = ControllerDetector.IndexOf(ControllerDetector.PromptsChoices, _cfg.PromptsLayout);
@@ -3500,7 +3500,7 @@ namespace Gta6XumaLauncher
             {
                 string dir = FindActiveSavesDir();
                 if (string.IsNullOrEmpty(dir))
-                    dir = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data", "7952987A", "saves");
+                    dir = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data", "7952987A", "saves");
                 Directory.CreateDirectory(dir);
                 Process.Start("explorer.exe", dir);
             };
@@ -3853,7 +3853,7 @@ namespace Gta6XumaLauncher
                 Directory.CreateDirectory(tmp);
                 File.WriteAllText(System.IO.Path.Combine(tmp, "relatorio.md"), _lastBundle.Markdown, Encoding.UTF8);
                 if (!string.IsNullOrEmpty(_lastBundle.SanitizedSettings))
-                    File.WriteAllText(System.IO.Path.Combine(tmp, "victory-settings-sanitizado.txt"), _lastBundle.SanitizedSettings, Encoding.UTF8);
+                    File.WriteAllText(System.IO.Path.Combine(tmp, "xuma-settings-sanitizado.txt"), _lastBundle.SanitizedSettings, Encoding.UTF8);
                 if (!string.IsNullOrEmpty(_lastBundle.SanitizedLogTail))
                     File.WriteAllText(System.IO.Path.Combine(tmp, "ultimo-log-trecho-sanitizado.log"), _lastBundle.SanitizedLogTail, Encoding.UTF8);
 
@@ -3883,7 +3883,7 @@ namespace Gta6XumaLauncher
 
         private string SavesDirForProfile(XboxProfileEntry profile)
         {
-            string larpSavesRoot = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data", "7952987A", "saves");
+            string larpSavesRoot = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data", "7952987A", "saves");
             if (profile != null)
             {
                 return System.IO.Path.Combine(larpSavesRoot, profile.Xuid.ToString("X16"));
@@ -3901,7 +3901,7 @@ namespace Gta6XumaLauncher
                 // Also return perAccount so Backup/Import/OpenDir always land on the exact account folder
                 return perAccount;
             }
-            string larpRoot = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data");
+            string larpRoot = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data");
             if (Directory.Exists(larpRoot))
             {
                 try
@@ -3914,7 +3914,7 @@ namespace Gta6XumaLauncher
                 }
                 catch { }
             }
-            return System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data", "7952987A", "saves");
+            return System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data", "7952987A", "saves");
         }
 
         private void OpenSavesOverlay()
@@ -4145,7 +4145,7 @@ namespace Gta6XumaLauncher
             string savesDir = FindActiveSavesDir();
             if (string.IsNullOrEmpty(savesDir))
             {
-                MessageBox.Show("Inicie o jogo pelo menos uma vez até a tela inicial para que o ID do título seja criado em %LOCALAPPDATA%\\victory\\data.", "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Inicie o jogo pelo menos uma vez até a tela inicial para que o ID do título seja criado em %LOCALAPPDATA%\\GTA6-XUMA\\larp-data.", "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (MessageBox.Show("Restaurar/importar o save de:\n" + System.IO.Path.GetFileName(zipPath) + "\n\nUm backup automático do seu save atual será salvo antes.", "GTA6-XUMA", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -4209,9 +4209,9 @@ namespace Gta6XumaLauncher
                 }
                 OpenWizard(0);
             }
-            else if (!File.Exists(LauncherConfig.VictorySettingsPath))
+            else if (!File.Exists(LauncherConfig.XumaSettingsPath))
             {
-                WriteVictorySettings(PresetSpec.ById(_cfg.PresetId));
+                WriteXumaSettings(PresetSpec.ById(_cfg.PresetId));
                 UpdateActiveProfileBanner();
             }
 
@@ -4242,7 +4242,7 @@ namespace Gta6XumaLauncher
             int idx = Array.FindIndex(PresetSpec.All, p => p.Id == recPreset.Id);
             if (idx >= 0) _presetBox.SelectedIndex = idx;
             _syncingUi = false;
-            WriteVictorySettings(recPreset);
+            WriteXumaSettings(recPreset);
             UpdateActiveProfileBanner();
             if (showFeedback)
             {
@@ -4344,17 +4344,17 @@ namespace Gta6XumaLauncher
             }
         }
 
-        private void SyncConfigFromVictorySettings()
+        private void SyncConfigFromXumaSettings()
         {
-            var vmap = LauncherConfig.ReadVictorySettingsMap();
+            var vmap = LauncherConfig.ReadXumaSettingsMap();
             string vCtrl;
-            if (vmap.TryGetValue("VICTORY_CONTROLS", out vCtrl))
+            if (vmap.TryGetValue("XUMA_CONTROLS", out vCtrl))
                 _cfg.ControlsMode = LauncherConfig.NormalizeChoice(vCtrl);
             string vPrompts;
-            if (vmap.TryGetValue("VICTORY_PROMPTS", out vPrompts))
+            if (vmap.TryGetValue("XUMA_PROMPTS", out vPrompts))
                 _cfg.PromptsLayout = LauncherConfig.NormalizeChoice(vPrompts);
             string vLocale;
-            if (vmap.TryGetValue("VICTORY_LOCALE", out vLocale))
+            if (vmap.TryGetValue("XUMA_LOCALE", out vLocale))
                 _cfg.GameLocale = LocaleHelper.NormalizeLocale(vLocale);
 
             _syncingUi = true;
@@ -4370,18 +4370,18 @@ namespace Gta6XumaLauncher
         {
             if (_activeProfileLabel == null) return;
             var preset = PresetSpec.ById(_cfg.PresetId);
-            var vmap = LauncherConfig.ReadVictorySettingsMap();
+            var vmap = LauncherConfig.ReadXumaSettingsMap();
 
             string profileName = preset.Title;
             if (vmap.Count > 0)
             {
-                string cProf = vmap.ContainsKey("VICTORY_MENU_CONSOLE") ? vmap["VICTORY_MENU_CONSOLE"] : preset.ConsoleProfile;
-                string sRes = vmap.ContainsKey("VICTORY_MENU_S_RES") ? vmap["VICTORY_MENU_S_RES"] : preset.SeriesSRes;
-                string xRes = vmap.ContainsKey("VICTORY_MENU_RES") ? vmap["VICTORY_MENU_RES"] : preset.SeriesXRes;
-                string dlss = vmap.ContainsKey("VICTORY_MENU_DLSS") ? vmap["VICTORY_MENU_DLSS"] : preset.DlssMode;
-                string fg = vmap.ContainsKey("VICTORY_MENU_FRAMEGEN") ? vmap["VICTORY_MENU_FRAMEGEN"] : preset.FrameGen;
-                string room = vmap.ContainsKey("VICTORY_TEXTURE_ROOM_PERCENT") ? vmap["VICTORY_TEXTURE_ROOM_PERCENT"] : preset.RoomPct;
-                string evict = vmap.ContainsKey("VICTORY_SLOT_EVICT_PERCENT") ? vmap["VICTORY_SLOT_EVICT_PERCENT"] : preset.EvictPct;
+                string cProf = vmap.ContainsKey("XUMA_MENU_CONSOLE") ? vmap["XUMA_MENU_CONSOLE"] : preset.ConsoleProfile;
+                string sRes = vmap.ContainsKey("XUMA_MENU_S_RES") ? vmap["XUMA_MENU_S_RES"] : preset.SeriesSRes;
+                string xRes = vmap.ContainsKey("XUMA_MENU_RES") ? vmap["XUMA_MENU_RES"] : preset.SeriesXRes;
+                string dlss = vmap.ContainsKey("XUMA_MENU_DLSS") ? vmap["XUMA_MENU_DLSS"] : preset.DlssMode;
+                string fg = vmap.ContainsKey("XUMA_MENU_FRAMEGEN") ? vmap["XUMA_MENU_FRAMEGEN"] : preset.FrameGen;
+                string room = vmap.ContainsKey("XUMA_TEXTURE_ROOM_PERCENT") ? vmap["XUMA_TEXTURE_ROOM_PERCENT"] : preset.RoomPct;
+                string evict = vmap.ContainsKey("XUMA_SLOT_EVICT_PERCENT") ? vmap["XUMA_SLOT_EVICT_PERCENT"] : preset.EvictPct;
 
                 PresetSpec matched = null;
                 foreach (var p in PresetSpec.All)
@@ -4517,7 +4517,7 @@ namespace Gta6XumaLauncher
                 _controlsBox.SelectedIndex = ControllerDetector.IndexOf(ControllerDetector.ControlsChoices, _cfg.ControlsMode);
                 _promptsBox.SelectedIndex = ControllerDetector.IndexOf(ControllerDetector.PromptsChoices, _cfg.PromptsLayout);
                 _syncingUi = false;
-                WriteVictorySettings(PresetSpec.All[idx]);
+                WriteXumaSettings(PresetSpec.All[idx]);
                 UpdateActiveProfileBanner();
                 SetWizardStep(2);
             }
@@ -4531,7 +4531,7 @@ namespace Gta6XumaLauncher
         {
             _cfg.SetupCompleted = true;
             _cfg.Save();
-            WriteVictorySettings(PresetSpec.ById(_cfg.PresetId));
+            WriteXumaSettings(PresetSpec.ById(_cfg.PresetId));
             _wizardOverlay.Visibility = Visibility.Collapsed;
             RefreshReadinessCards();
         }
@@ -4620,7 +4620,7 @@ namespace Gta6XumaLauncher
 
         private string ProfilesFilePath()
         {
-            return System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data", "profiles.txt");
+            return System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data", "profiles.txt");
         }
 
         private List<XboxProfileEntry> LoadXboxProfiles(out ulong activeXuid)
@@ -4975,7 +4975,7 @@ namespace Gta6XumaLauncher
             {
                 System.IO.Path.Combine(_engineDir, "dlss", "nvngx_dlss.dll"),
                 System.IO.Path.Combine(_engineDir, "dlss", "sl.interposer.dll"),
-                System.IO.Path.Combine(LauncherConfig.VictoryHome, "nvidia-sdk", "Streamline", "bin", "x64", "sl.interposer.dll"),
+                System.IO.Path.Combine(LauncherConfig.XumaHome, "nvidia-sdk", "Streamline", "bin", "x64", "sl.interposer.dll"),
                 System.IO.Path.Combine(_engineDir, "nvidia-sdk", "Streamline", "bin", "x64", "sl.interposer.dll"),
                 System.IO.Path.Combine(_engineDir, "sl.interposer.dll")
             };
@@ -4987,7 +4987,7 @@ namespace Gta6XumaLauncher
             string[] paths = new[]
             {
                 System.IO.Path.Combine(_engineDir, "fsr", "amd_fidelityfx_loader_dx12.dll"),
-                System.IO.Path.Combine(LauncherConfig.VictoryHome, "fidelityfx", "amd_fidelityfx_framegeneration_dx12.dll"),
+                System.IO.Path.Combine(LauncherConfig.XumaHome, "fidelityfx", "amd_fidelityfx_framegeneration_dx12.dll"),
                 System.IO.Path.Combine(_engineDir, "fidelityfx", "amd_fidelityfx_framegeneration_dx12.dll"),
                 System.IO.Path.Combine(_engineDir, "amd_fidelityfx_framegeneration_dx12.dll")
             };
@@ -4998,13 +4998,13 @@ namespace Gta6XumaLauncher
         {
             try
             {
-                string larpPipelines = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-cache", "pipelines");
+                string larpPipelines = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-cache", "pipelines");
                 if (Directory.Exists(larpPipelines))
                 {
                     int n = Directory.EnumerateFiles(larpPipelines, "*", SearchOption.AllDirectories).Count();
                     if (n > 0) return n;
                 }
-                string dir = System.IO.Path.Combine(LauncherConfig.VictoryHome, "cache", "shaders");
+                string dir = System.IO.Path.Combine(LauncherConfig.XumaHome, "cache", "shaders");
                 if (!Directory.Exists(dir)) return 0;
                 return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Count();
             }
@@ -5027,7 +5027,7 @@ namespace Gta6XumaLauncher
 
         private string ResolveRuntimeExeForGpu()
         {
-            string dir = System.IO.Path.GetDirectoryName(_victoryExe) ?? _engineDir;
+            string dir = System.IO.Path.GetDirectoryName(_runtimeExe) ?? _engineDir;
             string port = (_cfg != null ? (_cfg.RuntimePort ?? "auto") : "auto").Trim().ToLowerInvariant();
             if (port == "dilih")
             {
@@ -5041,14 +5041,14 @@ namespace Gta6XumaLauncher
             }
             else if (port == "larp")
             {
-                return _victoryExe;
+                return _runtimeExe;
             }
             if (IsAmdGpu())
             {
                 string amdExe = System.IO.Path.Combine(dir, "xuma-runtime-amd.exe");
                 if (File.Exists(amdExe)) return amdExe;
             }
-            return _victoryExe;
+            return _runtimeExe;
         }
 
         private string ActivePortKey()
@@ -5109,7 +5109,7 @@ namespace Gta6XumaLauncher
                     return;
                 }
 
-                string dir = System.IO.Path.GetDirectoryName(_victoryExe) ?? _engineDir;
+                string dir = System.IO.Path.GetDirectoryName(_runtimeExe) ?? _engineDir;
                 if (amd)
                 {
                     string exeUrl = string.Format("https://github.com/{0}/releases/download/{1}/larp.exe", repo, info.Tag);
@@ -5160,7 +5160,7 @@ namespace Gta6XumaLauncher
                 MessageBox.Show("Feche o jogo ou aguarde o Warm-Up terminar antes de limpar o cache de shaders.", "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            string cacheDir = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-cache");
+            string cacheDir = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-cache");
             bool hasFiles = Directory.Exists(cacheDir) && Directory.EnumerateFileSystemEntries(cacheDir).Any();
             if (fromUpdate && !hasFiles) return;
 
@@ -5204,14 +5204,14 @@ namespace Gta6XumaLauncher
 
         private int QueryNvidiaShaderHeapMb()
         {
-            if (!IsNvidiaGpu() || string.IsNullOrEmpty(_victoryExe) || !File.Exists(_victoryExe)) return -1;
+            if (!IsNvidiaGpu() || string.IsNullOrEmpty(_runtimeExe) || !File.Exists(_runtimeExe)) return -1;
             try
             {
                 var psi = new ProcessStartInfo
                 {
-                    FileName = _victoryExe,
+                    FileName = _runtimeExe,
                     Arguments = "nv-profile --exe xuma-runtime.exe",
-                    WorkingDirectory = System.IO.Path.GetDirectoryName(_victoryExe),
+                    WorkingDirectory = System.IO.Path.GetDirectoryName(_runtimeExe),
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -5237,7 +5237,7 @@ namespace Gta6XumaLauncher
         private async Task ApplyNvidiaShaderHeapAsync()
         {
             if (_isWarming || _isRunningGame || _isUpdating || _isDownloadingSdk) return;
-            if (string.IsNullOrEmpty(_victoryExe) || !File.Exists(_victoryExe))
+            if (string.IsNullOrEmpty(_runtimeExe) || !File.Exists(_runtimeExe))
             {
                 MessageBox.Show("Engine xuma-runtime.exe não encontrado na pasta do launcher.", "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
@@ -5360,9 +5360,9 @@ namespace Gta6XumaLauncher
             {
                 var psi = new ProcessStartInfo
                 {
-                    FileName = _victoryExe,
+                    FileName = _runtimeExe,
                     Arguments = string.Format("nv-profile --mb {0} --exe xuma-runtime.exe", chosenMb),
-                    WorkingDirectory = System.IO.Path.GetDirectoryName(_victoryExe),
+                    WorkingDirectory = System.IO.Path.GetDirectoryName(_runtimeExe),
                     UseShellExecute = true,
                     Verb = "runas",
                     WindowStyle = ProcessWindowStyle.Hidden
@@ -5587,123 +5587,123 @@ namespace Gta6XumaLauncher
             return dlg.ShowDialog() == true ? dlg.FileName : "";
         }
 
-        private void WriteVictorySettings(PresetSpec p)
+        private void WriteXumaSettings(PresetSpec p)
         {
             if (p == null || p.IsCustom)
             {
-                UpdateVictorySettingKeys();
+                UpdateXumaSettingKeys();
                 return;
             }
             try
             {
-                Directory.CreateDirectory(LauncherConfig.VictoryHome);
+                Directory.CreateDirectory(LauncherConfig.XumaHome);
                 var sb = new StringBuilder();
                 sb.AppendLine("# Saved by GTA6-XUMA Launcher (Engine 29.05 + XUMA Stage 8).");
-                sb.AppendLine("VICTORY_MENU_CONSOLE=" + p.ConsoleProfile);
-                sb.AppendLine("VICTORY_MENU_RES=" + p.SeriesXRes);
-                sb.AppendLine("VICTORY_MENU_S_RES=" + p.SeriesSRes);
-                sb.AppendLine("VICTORY_MENU_DLSS=" + p.DlssMode);
-                sb.AppendLine("VICTORY_MENU_FRAMEGEN=" + p.FrameGen);
-                sb.AppendLine("VICTORY_MENU_FG_TYPE=auto");
-                sb.AppendLine("VICTORY_MENU_FPS=1000");
-                sb.AppendLine("VICTORY_LEVELS_ON_DEMAND=0");
-                sb.AppendLine("VICTORY_LEVELS_MIN_KB=");
-                sb.AppendLine("VICTORY_ALIAS_TARGETS=");
-                sb.AppendLine("VICTORY_GPU_DETILE=1");
-                sb.AppendLine("VICTORY_POOL_SMALL=1");
-                sb.AppendLine("VICTORY_FORCE_AF16=0");
-                sb.AppendLine("VICTORY_WAVE_FOLDED=");
-                sb.AppendLine("VICTORY_BVH_MISS=1");
-                sb.AppendLine("VICTORY_NAN_SCRUB=1");
-                sb.AppendLine("VICTORY_TEXSPK_PASS_MS=" + p.TexPassMs);
-                sb.AppendLine("VICTORY_CPU_PROFILE=auto");
-                sb.AppendLine("VICTORY_TEXTURE_STAGE_MS=" + p.TexStageMs);
-                sb.AppendLine("VICTORY_TEXTURE_CATCHUP=" + p.TexCatchup);
-                sb.AppendLine("VICTORY_SLOT_EVICT_PERCENT=" + p.EvictPct);
-                sb.AppendLine("VICTORY_SLOT_EVICT_LOW_PERCENT=" + p.EvictLowPct);
-                sb.AppendLine("VICTORY_SAMPLED_EVICT=auto");
-                sb.AppendLine("VICTORY_RESIDENCY_HIGH=");
-                sb.AppendLine("VICTORY_RESIDENT_LATER=1");
-                sb.AppendLine("VICTORY_ALLOCATOR_TRIM=1");
-                sb.AppendLine("VICTORY_CARD_BUFFERS_MB=" + (p.Id == "series-s-720-12g-16g" ? "3584" : ((p.Id == "series-s-720-quality" || p.Id == "series-s-720-16gb") ? "768" : "")));
-                sb.AppendLine("VICTORY_TEXTURE_ROOM_PERCENT=" + p.RoomPct);
-                sb.AppendLine("VICTORY_TEXTURE_NO_WAIT=1");
-                sb.AppendLine("VICTORY_STREAMLINE_PRESENT=1");
-                sb.AppendLine("VICTORY_AMBIENT=0.8");
-                sb.AppendLine("VICTORY_AMBIENT_SPECULAR=");
-                sb.AppendLine("VICTORY_AMBIENT_AIR=1");
-                sb.AppendLine("VICTORY_AMBIENT_ONCE=1");
-                sb.AppendLine("VICTORY_AMBIENT_CHROMA_SCRUB=1");
-                sb.AppendLine("VICTORY_VRS=" + (p.VrsMode ?? ""));
-                sb.AppendLine("VICTORY_MOTION_BLUR=");
-                sb.AppendLine("VICTORY_SHADOW_MAX=" + (p.ShadowMax ?? ""));
-                sb.AppendLine("VICTORY_SMALL_CULL=" + (p.SmallCull ?? ""));
-                sb.AppendLine("VICTORY_LOD_SCALE=" + (p.LodScale ?? ""));
-                sb.AppendLine("VICTORY_VEHICLE_LOD_BIAS=");
-                sb.AppendLine("VICTORY_NARROW_BARRIERS=");
-                sb.AppendLine("VICTORY_QUIET_WAITS=" + (p.QuietWaits ?? ""));
-                sb.AppendLine("VICTORY_EARLY_DEPTH=1");
-                sb.AppendLine("VICTORY_LEAVE_OUT=02384a60fda6f2d0,731a39171b568298");
-                sb.AppendLine("VICTORY_WATER_LIGHT=");
-                sb.AppendLine("VICTORY_BVH_BUILDER=");
-                sb.AppendLine("VICTORY_RT_SKIP_DEAD=trace");
-                sb.AppendLine("VICTORY_RT_SKIP_GATHER_COPY=");
-                sb.AppendLine("VICTORY_BVH_NO_HIT=");
-                sb.AppendLine("VICTORY_RELAY=2");
-                sb.AppendLine("VICTORY_RELAY_COPY=1");
-                sb.AppendLine("VICTORY_LATE_WAIT_LISTS=384");
-                sb.AppendLine("VICTORY_SUBMIT_FRAMES=2");
-                sb.AppendLine("VICTORY_SUBMIT_DEPTH=96");
-                sb.AppendLine("VICTORY_SWEEP_AHEAD=1");
-                sb.AppendLine("VICTORY_ASYNC_QUEUE=plan");
-                sb.AppendLine("VICTORY_SUBMIT_SPLIT=1");
-                sb.AppendLine("VICTORY_OFF_LINE=1");
-                sb.AppendLine("VICTORY_ASK_FIRST=1");
-                sb.AppendLine("VICTORY_HEAP_SYNC_FIRST=1");
-                sb.AppendLine("VICTORY_LARGE_TEXTURE_FIRST=1");
-                sb.AppendLine("VICTORY_GPU_PROFILE=");
-                sb.AppendLine("VICTORY_CARD_STEPS=2");
-                sb.AppendLine("VICTORY_INDIRECT_BATCH=2");
-                sb.AppendLine("VICTORY_SHADER_OPT=");
-                sb.AppendLine("VICTORY_GROUP_PACK=4");
-                sb.AppendLine("VICTORY_WINDOW_KB=512");
-                sb.AppendLine("VICTORY_WINDOW_TAILS=1");
-                sb.AppendLine("VICTORY_INPLACE=");
-                sb.AppendLine("VICTORY_CARD_BUFFERS_MIN_KB=64");
-                sb.AppendLine("VICTORY_CARD_CPU_HEAP=1");
-                sb.AppendLine("VICTORY_PASSES_HOT=1");
-                sb.AppendLine("VICTORY_STORE_BESIDE=1");
-                sb.AppendLine("VICTORY_GUARD_HOT=50");
-                sb.AppendLine("VICTORY_FAULT_UNLOCKED=1");
-                sb.AppendLine("VICTORY_HELPER_PRIORITY=1");
-                sb.AppendLine("VICTORY_WC_NO_BACK=1");
-                sb.AppendLine("VICTORY_WC_NO_BACK_MIN_KB=1024");
-                sb.AppendLine("VICTORY_PLANE_SAME=1");
-                sb.AppendLine("VICTORY_COMMIT_FLOOR_MB=2048");
-                sb.AppendLine("VICTORY_PIPELINE_WAIT_MS=120");
-                sb.AppendLine("VICTORY_WC_BAR=1");
-                sb.AppendLine("VICTORY_SOFT_VIEWS=copies");
-                sb.AppendLine("VICTORY_PORT_CONSTANTS=0");
-                sb.AppendLine("VICTORY_CONTROLS=" + LauncherConfig.NormalizeChoice(_cfg.ControlsMode));
-                sb.AppendLine("VICTORY_PROMPTS=" + LauncherConfig.NormalizeChoice(_cfg.PromptsLayout));
-                sb.AppendLine("VICTORY_LOCALE=" + LocaleHelper.NormalizeLocale(_cfg.GameLocale));
-                sb.AppendLine("VICTORY_FPS_LINE=1");
-                sb.AppendLine("VICTORY_PANEL=0");
-                File.WriteAllText(LauncherConfig.VictorySettingsPath, sb.ToString(), Encoding.UTF8);
+                sb.AppendLine("XUMA_MENU_CONSOLE=" + p.ConsoleProfile);
+                sb.AppendLine("XUMA_MENU_RES=" + p.SeriesXRes);
+                sb.AppendLine("XUMA_MENU_S_RES=" + p.SeriesSRes);
+                sb.AppendLine("XUMA_MENU_DLSS=" + p.DlssMode);
+                sb.AppendLine("XUMA_MENU_FRAMEGEN=" + p.FrameGen);
+                sb.AppendLine("XUMA_MENU_FG_TYPE=auto");
+                sb.AppendLine("XUMA_MENU_FPS=1000");
+                sb.AppendLine("XUMA_LEVELS_ON_DEMAND=0");
+                sb.AppendLine("XUMA_LEVELS_MIN_KB=");
+                sb.AppendLine("XUMA_ALIAS_TARGETS=");
+                sb.AppendLine("XUMA_GPU_DETILE=1");
+                sb.AppendLine("XUMA_POOL_SMALL=1");
+                sb.AppendLine("XUMA_FORCE_AF16=0");
+                sb.AppendLine("XUMA_WAVE_FOLDED=");
+                sb.AppendLine("XUMA_BVH_MISS=1");
+                sb.AppendLine("XUMA_NAN_SCRUB=1");
+                sb.AppendLine("XUMA_TEXSPK_PASS_MS=" + p.TexPassMs);
+                sb.AppendLine("XUMA_CPU_PROFILE=auto");
+                sb.AppendLine("XUMA_TEXTURE_STAGE_MS=" + p.TexStageMs);
+                sb.AppendLine("XUMA_TEXTURE_CATCHUP=" + p.TexCatchup);
+                sb.AppendLine("XUMA_SLOT_EVICT_PERCENT=" + p.EvictPct);
+                sb.AppendLine("XUMA_SLOT_EVICT_LOW_PERCENT=" + p.EvictLowPct);
+                sb.AppendLine("XUMA_SAMPLED_EVICT=auto");
+                sb.AppendLine("XUMA_RESIDENCY_HIGH=");
+                sb.AppendLine("XUMA_RESIDENT_LATER=1");
+                sb.AppendLine("XUMA_ALLOCATOR_TRIM=1");
+                sb.AppendLine("XUMA_CARD_BUFFERS_MB=" + (p.Id == "series-s-720-12g-16g" ? "3584" : ((p.Id == "series-s-720-quality" || p.Id == "series-s-720-16gb") ? "768" : "")));
+                sb.AppendLine("XUMA_TEXTURE_ROOM_PERCENT=" + p.RoomPct);
+                sb.AppendLine("XUMA_TEXTURE_NO_WAIT=1");
+                sb.AppendLine("XUMA_STREAMLINE_PRESENT=1");
+                sb.AppendLine("XUMA_AMBIENT=0.8");
+                sb.AppendLine("XUMA_AMBIENT_SPECULAR=");
+                sb.AppendLine("XUMA_AMBIENT_AIR=1");
+                sb.AppendLine("XUMA_AMBIENT_ONCE=1");
+                sb.AppendLine("XUMA_AMBIENT_CHROMA_SCRUB=1");
+                sb.AppendLine("XUMA_VRS=" + (p.VrsMode ?? ""));
+                sb.AppendLine("XUMA_MOTION_BLUR=");
+                sb.AppendLine("XUMA_SHADOW_MAX=" + (p.ShadowMax ?? ""));
+                sb.AppendLine("XUMA_SMALL_CULL=" + (p.SmallCull ?? ""));
+                sb.AppendLine("XUMA_LOD_SCALE=" + (p.LodScale ?? ""));
+                sb.AppendLine("XUMA_VEHICLE_LOD_BIAS=");
+                sb.AppendLine("XUMA_NARROW_BARRIERS=");
+                sb.AppendLine("XUMA_QUIET_WAITS=" + (p.QuietWaits ?? ""));
+                sb.AppendLine("XUMA_EARLY_DEPTH=1");
+                sb.AppendLine("XUMA_LEAVE_OUT=02384a60fda6f2d0,731a39171b568298");
+                sb.AppendLine("XUMA_WATER_LIGHT=");
+                sb.AppendLine("XUMA_BVH_BUILDER=");
+                sb.AppendLine("XUMA_RT_SKIP_DEAD=trace");
+                sb.AppendLine("XUMA_RT_SKIP_GATHER_COPY=");
+                sb.AppendLine("XUMA_BVH_NO_HIT=");
+                sb.AppendLine("XUMA_RELAY=2");
+                sb.AppendLine("XUMA_RELAY_COPY=1");
+                sb.AppendLine("XUMA_LATE_WAIT_LISTS=384");
+                sb.AppendLine("XUMA_SUBMIT_FRAMES=2");
+                sb.AppendLine("XUMA_SUBMIT_DEPTH=96");
+                sb.AppendLine("XUMA_SWEEP_AHEAD=1");
+                sb.AppendLine("XUMA_ASYNC_QUEUE=plan");
+                sb.AppendLine("XUMA_SUBMIT_SPLIT=1");
+                sb.AppendLine("XUMA_OFF_LINE=1");
+                sb.AppendLine("XUMA_ASK_FIRST=1");
+                sb.AppendLine("XUMA_HEAP_SYNC_FIRST=1");
+                sb.AppendLine("XUMA_LARGE_TEXTURE_FIRST=1");
+                sb.AppendLine("XUMA_GPU_PROFILE=");
+                sb.AppendLine("XUMA_CARD_STEPS=2");
+                sb.AppendLine("XUMA_INDIRECT_BATCH=2");
+                sb.AppendLine("XUMA_SHADER_OPT=");
+                sb.AppendLine("XUMA_GROUP_PACK=4");
+                sb.AppendLine("XUMA_WINDOW_KB=512");
+                sb.AppendLine("XUMA_WINDOW_TAILS=1");
+                sb.AppendLine("XUMA_INPLACE=");
+                sb.AppendLine("XUMA_CARD_BUFFERS_MIN_KB=64");
+                sb.AppendLine("XUMA_CARD_CPU_HEAP=1");
+                sb.AppendLine("XUMA_PASSES_HOT=1");
+                sb.AppendLine("XUMA_STORE_BESIDE=1");
+                sb.AppendLine("XUMA_GUARD_HOT=50");
+                sb.AppendLine("XUMA_FAULT_UNLOCKED=1");
+                sb.AppendLine("XUMA_HELPER_PRIORITY=1");
+                sb.AppendLine("XUMA_WC_NO_BACK=1");
+                sb.AppendLine("XUMA_WC_NO_BACK_MIN_KB=1024");
+                sb.AppendLine("XUMA_PLANE_SAME=1");
+                sb.AppendLine("XUMA_COMMIT_FLOOR_MB=2048");
+                sb.AppendLine("XUMA_PIPELINE_WAIT_MS=120");
+                sb.AppendLine("XUMA_WC_BAR=1");
+                sb.AppendLine("XUMA_SOFT_VIEWS=copies");
+                sb.AppendLine("XUMA_PORT_CONSTANTS=0");
+                sb.AppendLine("XUMA_CONTROLS=" + LauncherConfig.NormalizeChoice(_cfg.ControlsMode));
+                sb.AppendLine("XUMA_PROMPTS=" + LauncherConfig.NormalizeChoice(_cfg.PromptsLayout));
+                sb.AppendLine("XUMA_LOCALE=" + LocaleHelper.NormalizeLocale(_cfg.GameLocale));
+                sb.AppendLine("XUMA_FPS_LINE=1");
+                sb.AppendLine("XUMA_PANEL=0");
+                File.WriteAllText(LauncherConfig.XumaSettingsPath, sb.ToString(), Encoding.UTF8);
             }
             catch { }
         }
 
-        private void UpdateVictorySettingKeys()
+        private void UpdateXumaSettingKeys()
         {
             try
             {
-                if (!File.Exists(LauncherConfig.VictorySettingsPath))
+                if (!File.Exists(LauncherConfig.XumaSettingsPath))
                 {
-                    WriteVictorySettings(PresetSpec.ById(_cfg.PresetId));
+                    WriteXumaSettings(PresetSpec.ById(_cfg.PresetId));
                     return;
                 }
-                var lines = File.ReadAllLines(LauncherConfig.VictorySettingsPath).ToList();
+                var lines = File.ReadAllLines(LauncherConfig.XumaSettingsPath).ToList();
                 bool setCtrl = false;
                 bool setPrompts = false;
                 bool setLocale = false;
@@ -5723,71 +5723,71 @@ namespace Gta6XumaLauncher
                 for (int i = 0; i < lines.Count; i++)
                 {
                     string t = lines[i].TrimStart();
-                    if (t.StartsWith("VICTORY_CONTROLS=", StringComparison.OrdinalIgnoreCase))
+                    if (t.StartsWith("XUMA_CONTROLS=", StringComparison.OrdinalIgnoreCase))
                     {
-                        lines[i] = "VICTORY_CONTROLS=" + ctrlVal;
+                        lines[i] = "XUMA_CONTROLS=" + ctrlVal;
                         setCtrl = true;
                     }
-                    else if (t.StartsWith("VICTORY_PROMPTS=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_PROMPTS=", StringComparison.OrdinalIgnoreCase))
                     {
-                        lines[i] = "VICTORY_PROMPTS=" + promptsVal;
+                        lines[i] = "XUMA_PROMPTS=" + promptsVal;
                         setPrompts = true;
                     }
-                    else if (t.StartsWith("VICTORY_LOCALE=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_LOCALE=", StringComparison.OrdinalIgnoreCase))
                     {
-                        lines[i] = "VICTORY_LOCALE=" + localeVal;
+                        lines[i] = "XUMA_LOCALE=" + localeVal;
                         setLocale = true;
                     }
-                    else if (t.StartsWith("VICTORY_SAMPLED_EVICT=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_SAMPLED_EVICT=", StringComparison.OrdinalIgnoreCase))
                     {
                         setSampledEvict = true;
                     }
-                    else if (t.StartsWith("VICTORY_TEXTURE_ROOM_PERCENT=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_TEXTURE_ROOM_PERCENT=", StringComparison.OrdinalIgnoreCase))
                     {
                         roomIdx = i;
-                        int.TryParse(t.Substring("VICTORY_TEXTURE_ROOM_PERCENT=".Length).Trim(), out roomVal);
+                        int.TryParse(t.Substring("XUMA_TEXTURE_ROOM_PERCENT=".Length).Trim(), out roomVal);
                     }
-                    else if (t.StartsWith("VICTORY_SLOT_EVICT_PERCENT=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_SLOT_EVICT_PERCENT=", StringComparison.OrdinalIgnoreCase))
                     {
                         evictIdx = i;
-                        int.TryParse(t.Substring("VICTORY_SLOT_EVICT_PERCENT=".Length).Trim(), out evictVal);
+                        int.TryParse(t.Substring("XUMA_SLOT_EVICT_PERCENT=".Length).Trim(), out evictVal);
                     }
-                    else if (t.StartsWith("VICTORY_SLOT_EVICT_LOW_PERCENT=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_SLOT_EVICT_LOW_PERCENT=", StringComparison.OrdinalIgnoreCase))
                     {
                         evictLowIdx = i;
                     }
-                    else if (t.StartsWith("VICTORY_CARD_BUFFERS_MIN_KB=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_CARD_BUFFERS_MIN_KB=", StringComparison.OrdinalIgnoreCase))
                     {
                         setCardBuf = true;
                     }
-                    else if (t.StartsWith("VICTORY_COMMIT_FLOOR_MB=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_COMMIT_FLOOR_MB=", StringComparison.OrdinalIgnoreCase))
                     {
                         setCommitFloor = true;
                     }
-                    else if (t.StartsWith("VICTORY_PIPELINE_WAIT_MS=", StringComparison.OrdinalIgnoreCase))
+                    else if (t.StartsWith("XUMA_PIPELINE_WAIT_MS=", StringComparison.OrdinalIgnoreCase))
                     {
                         setPipeWait = true;
                     }
-                    else if (string.Equals(t, "VICTORY_MENU_S_RES=626", StringComparison.OrdinalIgnoreCase) ||
-                             string.Equals(t, "VICTORY_MENU_S_RES=540", StringComparison.OrdinalIgnoreCase))
+                    else if (string.Equals(t, "XUMA_MENU_S_RES=626", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(t, "XUMA_MENU_S_RES=540", StringComparison.OrdinalIgnoreCase))
                     {
-                        lines[i] = "VICTORY_MENU_S_RES=720";
+                        lines[i] = "XUMA_MENU_S_RES=720";
                     }
-                    else if (string.Equals(t, "VICTORY_INPLACE=1", StringComparison.OrdinalIgnoreCase))
+                    else if (string.Equals(t, "XUMA_INPLACE=1", StringComparison.OrdinalIgnoreCase))
                     {
                         // Prevents 4-6 GB pinned RAM commit spikes that trigger 29.01 compilemem OOM/2 FPS stall
-                        lines[i] = "VICTORY_INPLACE=";
+                        lines[i] = "XUMA_INPLACE=";
                     }
-                    else if (string.Equals(t, "VICTORY_QUIET_WAITS=1", StringComparison.OrdinalIgnoreCase))
+                    else if (string.Equals(t, "XUMA_QUIET_WAITS=1", StringComparison.OrdinalIgnoreCase))
                     {
                         // v2.7.1 hotfix: QUIET_WAITS=1 caused black screen on boot/menus; clear legacy v2.7.0 setting
-                        lines[i] = "VICTORY_QUIET_WAITS=";
+                        lines[i] = "XUMA_QUIET_WAITS=";
                     }
                     else if (!string.Equals(_cfg.PresetId, "custom", StringComparison.OrdinalIgnoreCase) &&
-                             (string.Equals(t, "VICTORY_VRS=2x1", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(t, "VICTORY_SHADOW_MAX=1024", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(t, "VICTORY_SMALL_CULL=2.0", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(t, "VICTORY_LOD_SCALE=0.65", StringComparison.OrdinalIgnoreCase)))
+                             (string.Equals(t, "XUMA_VRS=2x1", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(t, "XUMA_SHADOW_MAX=1024", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(t, "XUMA_SMALL_CULL=2.0", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(t, "XUMA_LOD_SCALE=0.65", StringComparison.OrdinalIgnoreCase)))
                     {
                         // v2.8.1+: keep full visual fidelity (hair/railings/UI) on standard presets;
                         // 2048 shadows stay enabled on 8 GB presets (4x less VRAM than 4096 with crisp edges).
@@ -5795,12 +5795,12 @@ namespace Gta6XumaLauncher
                         if (eqIdx > 0) lines[i] = lines[i].Substring(0, eqIdx + 1);
                     }
                     else if (!isRtx50 &&
-                             (string.Equals(t, "VICTORY_MENU_FRAMEGEN=3", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(t, "VICTORY_MENU_FRAMEGEN=4", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(t, "VICTORY_MENU_FRAMEGEN=5", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(t, "VICTORY_MENU_FRAMEGEN=6", StringComparison.OrdinalIgnoreCase)))
+                             (string.Equals(t, "XUMA_MENU_FRAMEGEN=3", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(t, "XUMA_MENU_FRAMEGEN=4", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(t, "XUMA_MENU_FRAMEGEN=5", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(t, "XUMA_MENU_FRAMEGEN=6", StringComparison.OrdinalIgnoreCase)))
                     {
-                        lines[i] = "VICTORY_MENU_FRAMEGEN=2";
+                        lines[i] = "XUMA_MENU_FRAMEGEN=2";
                     }
                 }
                 // Auto-repair legacy EVICT >= ROOM deadlock (prevented SLOT_EVICT from ever freeing VRAM!)
@@ -5808,80 +5808,80 @@ namespace Gta6XumaLauncher
                 {
                     int fixedEvict = Math.Max(60, roomVal - 6);
                     int fixedLow = Math.Max(52, fixedEvict - 8);
-                    lines[evictIdx] = "VICTORY_SLOT_EVICT_PERCENT=" + fixedEvict;
+                    lines[evictIdx] = "XUMA_SLOT_EVICT_PERCENT=" + fixedEvict;
                     if (evictLowIdx >= 0)
-                        lines[evictLowIdx] = "VICTORY_SLOT_EVICT_LOW_PERCENT=" + fixedLow;
+                        lines[evictLowIdx] = "XUMA_SLOT_EVICT_LOW_PERCENT=" + fixedLow;
                     else
-                        lines.Add("VICTORY_SLOT_EVICT_LOW_PERCENT=" + fixedLow);
+                        lines.Add("XUMA_SLOT_EVICT_LOW_PERCENT=" + fixedLow);
                 }
                 // XUMA managed keys: enforced on every Play for standard presets, because a Play
-                // only merges keys into the existing file (WriteVictorySettings runs on preset change).
+                // only merges keys into the existing file (WriteXumaSettings runs on preset change).
                 if (!string.Equals(_cfg.PresetId, "custom", StringComparison.OrdinalIgnoreCase))
                 {
                     var enforced = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                     {
-                        { "VICTORY_ALIAS_TARGETS", "" },      // aliasing corrupted glass/transparency targets
-                        { "VICTORY_AMBIENT_SPECULAR", "" },   // synthetic specular produced green noise on glass
-                        { "VICTORY_GPU_DETILE", "1" },
-                        { "VICTORY_PLANE_SAME", "1" },
-                        { "VICTORY_STORE_BESIDE", "1" },
-                        { "VICTORY_GUARD_HOT", "50" },
-                        { "VICTORY_FAULT_UNLOCKED", "1" },
-                        { "VICTORY_HELPER_PRIORITY", "1" },
-                        { "VICTORY_WC_NO_BACK", "1" },
-                        { "VICTORY_WC_NO_BACK_MIN_KB", "1024" },
-                        { "VICTORY_WC_BAR", "1" },
-                        { "VICTORY_SOFT_VIEWS", "copies" },
-                        { "VICTORY_NAN_SCRUB", "1" },
-                        { "VICTORY_POOL_SMALL", "1" },
-                        { "VICTORY_AMBIENT_AIR", "1" },
-                        { "VICTORY_AMBIENT_ONCE", "1" },
-                        { "VICTORY_AMBIENT_CHROMA_SCRUB", "1" },
-                        { "VICTORY_CARD_BUFFERS_MB", "768" },
-                        { "VICTORY_CARD_BUFFERS_MIN_KB", "64" },
-                        { "VICTORY_CARD_CPU_HEAP", "1" },
-                        { "VICTORY_LEVELS_ON_DEMAND", "0" },
-                        { "VICTORY_LEVELS_MIN_KB", "" },
-                        { "VICTORY_RESIDENCY_HIGH", "" },
-                        { "VICTORY_RESIDENT_LATER", "1" },
-                        { "VICTORY_LATE_WAIT_LISTS", "384" },
-                        { "VICTORY_SUBMIT_FRAMES", "2" },
-                        { "VICTORY_SUBMIT_DEPTH", "96" },
-                        { "VICTORY_SWEEP_AHEAD", "1" },
-                        { "VICTORY_MENU_DLSS", "quality" },
-                        { "VICTORY_SLOT_EVICT_PERCENT", "74" },
-                        { "VICTORY_SLOT_EVICT_LOW_PERCENT", "64" },
-                        { "VICTORY_TEXTURE_ROOM_PERCENT", "80" },
-                        { "VICTORY_PASSES_HOT", "1" },
-                        { "VICTORY_MAX_TEX_DIM", "2048" },
-                        { "VICTORY_FORCE_AF16", "0" },
-                        { "VICTORY_RELAY_COPY", "1" },
-                        { "VICTORY_ASYNC_QUEUE", "plan" },
-                        { "VICTORY_NARROW_BARRIERS", "" },
-                        { "VICTORY_QUIET_WAITS", "" },
-                        { "VICTORY_SHADER_OPT", "" },
-                        { "VICTORY_GROUP_PACK", "4" },
-                        { "VICTORY_WINDOW_KB", "512" },
-                        { "VICTORY_SUBMIT_SPLIT", "1" },
-                        { "VICTORY_OFF_LINE", "1" },
-                        { "VICTORY_ASK_FIRST", "1" },
-                        { "VICTORY_HEAP_SYNC_FIRST", "1" },
-                        { "VICTORY_LARGE_TEXTURE_FIRST", "1" },
-                        { "VICTORY_GPU_PROFILE", "" },
-                        { "VICTORY_WATER_LIGHT", "" },
-                        { "VICTORY_RT_SKIP_DEAD", "trace" },
-                        { "VICTORY_RT_SKIP_GATHER_COPY", "" },
-                        { "VICTORY_BVH_NO_HIT", "" },
-                        { "VICTORY_PORT_CONSTANTS", "0" },
+                        { "XUMA_ALIAS_TARGETS", "" },      // aliasing corrupted glass/transparency targets
+                        { "XUMA_AMBIENT_SPECULAR", "" },   // synthetic specular produced green noise on glass
+                        { "XUMA_GPU_DETILE", "1" },
+                        { "XUMA_PLANE_SAME", "1" },
+                        { "XUMA_STORE_BESIDE", "1" },
+                        { "XUMA_GUARD_HOT", "50" },
+                        { "XUMA_FAULT_UNLOCKED", "1" },
+                        { "XUMA_HELPER_PRIORITY", "1" },
+                        { "XUMA_WC_NO_BACK", "1" },
+                        { "XUMA_WC_NO_BACK_MIN_KB", "1024" },
+                        { "XUMA_WC_BAR", "1" },
+                        { "XUMA_SOFT_VIEWS", "copies" },
+                        { "XUMA_NAN_SCRUB", "1" },
+                        { "XUMA_POOL_SMALL", "1" },
+                        { "XUMA_AMBIENT_AIR", "1" },
+                        { "XUMA_AMBIENT_ONCE", "1" },
+                        { "XUMA_AMBIENT_CHROMA_SCRUB", "1" },
+                        { "XUMA_CARD_BUFFERS_MB", "768" },
+                        { "XUMA_CARD_BUFFERS_MIN_KB", "64" },
+                        { "XUMA_CARD_CPU_HEAP", "1" },
+                        { "XUMA_LEVELS_ON_DEMAND", "0" },
+                        { "XUMA_LEVELS_MIN_KB", "" },
+                        { "XUMA_RESIDENCY_HIGH", "" },
+                        { "XUMA_RESIDENT_LATER", "1" },
+                        { "XUMA_LATE_WAIT_LISTS", "384" },
+                        { "XUMA_SUBMIT_FRAMES", "2" },
+                        { "XUMA_SUBMIT_DEPTH", "96" },
+                        { "XUMA_SWEEP_AHEAD", "1" },
+                        { "XUMA_MENU_DLSS", "quality" },
+                        { "XUMA_SLOT_EVICT_PERCENT", "74" },
+                        { "XUMA_SLOT_EVICT_LOW_PERCENT", "64" },
+                        { "XUMA_TEXTURE_ROOM_PERCENT", "80" },
+                        { "XUMA_PASSES_HOT", "1" },
+                        { "XUMA_MAX_TEX_DIM", "2048" },
+                        { "XUMA_FORCE_AF16", "0" },
+                        { "XUMA_RELAY_COPY", "1" },
+                        { "XUMA_ASYNC_QUEUE", "plan" },
+                        { "XUMA_NARROW_BARRIERS", "" },
+                        { "XUMA_QUIET_WAITS", "" },
+                        { "XUMA_SHADER_OPT", "" },
+                        { "XUMA_GROUP_PACK", "4" },
+                        { "XUMA_WINDOW_KB", "512" },
+                        { "XUMA_SUBMIT_SPLIT", "1" },
+                        { "XUMA_OFF_LINE", "1" },
+                        { "XUMA_ASK_FIRST", "1" },
+                        { "XUMA_HEAP_SYNC_FIRST", "1" },
+                        { "XUMA_LARGE_TEXTURE_FIRST", "1" },
+                        { "XUMA_GPU_PROFILE", "" },
+                        { "XUMA_WATER_LIGHT", "" },
+                        { "XUMA_RT_SKIP_DEAD", "trace" },
+                        { "XUMA_RT_SKIP_GATHER_COPY", "" },
+                        { "XUMA_BVH_NO_HIT", "" },
+                        { "XUMA_PORT_CONSTANTS", "0" },
                     };
                     if (string.Equals(PresetSpec.ById(_cfg.PresetId).ConsoleProfile, "series-s", StringComparison.OrdinalIgnoreCase))
                     {
-                        enforced["VICTORY_MENU_DLSS"] = "quality";
-                        enforced["VICTORY_VRS"] = "";
-                        enforced["VICTORY_SHADOW_MAX"] = "";
-                        enforced["VICTORY_SMALL_CULL"] = "";
-                        enforced["VICTORY_LOD_SCALE"] = "";
-                        enforced["VICTORY_VEHICLE_LOD_BIAS"] = "";
+                        enforced["XUMA_MENU_DLSS"] = "quality";
+                        enforced["XUMA_VRS"] = "";
+                        enforced["XUMA_SHADOW_MAX"] = "";
+                        enforced["XUMA_SMALL_CULL"] = "";
+                        enforced["XUMA_LOD_SCALE"] = "";
+                        enforced["XUMA_VEHICLE_LOD_BIAS"] = "";
                     }
                     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     for (int i = 0; i < lines.Count; i++)
@@ -5896,22 +5896,22 @@ namespace Gta6XumaLauncher
                             lines[i] = key + "=" + val;
                             seen.Add(key);
                         }
-                        else if (string.Equals(key, "VICTORY_MEMORY_MAP", StringComparison.OrdinalIgnoreCase))
+                        else if (string.Equals(key, "XUMA_MEMORY_MAP", StringComparison.OrdinalIgnoreCase))
                         {
-                            lines[i] = "VICTORY_MEMORY_MAP=";
+                            lines[i] = "XUMA_MEMORY_MAP=";
                         }
                     }
                     foreach (var kv in enforced)
                         if (!seen.Contains(kv.Key)) lines.Add(kv.Key + "=" + kv.Value);
                 }
-                if (!setCtrl) lines.Add("VICTORY_CONTROLS=" + ctrlVal);
-                if (!setPrompts) lines.Add("VICTORY_PROMPTS=" + promptsVal);
-                if (!setLocale) lines.Add("VICTORY_LOCALE=" + localeVal);
-                if (!setSampledEvict) lines.Add("VICTORY_SAMPLED_EVICT=auto");
-                if (!setCardBuf) lines.Add("VICTORY_CARD_BUFFERS_MIN_KB=64");
-                if (!setCommitFloor) lines.Add("VICTORY_COMMIT_FLOOR_MB=2048");
-                if (!setPipeWait) lines.Add("VICTORY_PIPELINE_WAIT_MS=120");
-                File.WriteAllLines(LauncherConfig.VictorySettingsPath, lines, Encoding.UTF8);
+                if (!setCtrl) lines.Add("XUMA_CONTROLS=" + ctrlVal);
+                if (!setPrompts) lines.Add("XUMA_PROMPTS=" + promptsVal);
+                if (!setLocale) lines.Add("XUMA_LOCALE=" + localeVal);
+                if (!setSampledEvict) lines.Add("XUMA_SAMPLED_EVICT=auto");
+                if (!setCardBuf) lines.Add("XUMA_CARD_BUFFERS_MIN_KB=64");
+                if (!setCommitFloor) lines.Add("XUMA_COMMIT_FLOOR_MB=2048");
+                if (!setPipeWait) lines.Add("XUMA_PIPELINE_WAIT_MS=120");
+                File.WriteAllLines(LauncherConfig.XumaSettingsPath, lines, Encoding.UTF8);
             }
             catch { }
         }
@@ -6088,23 +6088,23 @@ namespace Gta6XumaLauncher
         private ProcessStartInfo BuildLarpProcessStartInfo(bool isPreload, bool redirectOutput)
         {
             var preset = PresetSpec.ById(_cfg.PresetId);
-            if (!File.Exists(LauncherConfig.VictorySettingsPath))
+            if (!File.Exists(LauncherConfig.XumaSettingsPath))
             {
-                WriteVictorySettings(preset.IsCustom ? PresetSpec.ById(_hwReport.RecommendedPresetId) : preset);
+                WriteXumaSettings(preset.IsCustom ? PresetSpec.ById(_hwReport.RecommendedPresetId) : preset);
             }
             else
             {
-                UpdateVictorySettingKeys();
+                UpdateXumaSettingKeys();
             }
 
             string ctrlVal = LauncherConfig.NormalizeChoice(_cfg.ControlsMode);
             string promptsVal = LauncherConfig.NormalizeChoice(_cfg.PromptsLayout);
 
-            var vmap = LauncherConfig.ReadVictorySettingsMap();
-            string consoleProf = preset.IsCustom && vmap.ContainsKey("VICTORY_MENU_CONSOLE") ? vmap["VICTORY_MENU_CONSOLE"] : preset.ConsoleProfile;
-            string seriesXRes = preset.IsCustom && vmap.ContainsKey("VICTORY_MENU_RES") ? vmap["VICTORY_MENU_RES"] : preset.SeriesXRes;
-            string dlssMode = preset.IsCustom && vmap.ContainsKey("VICTORY_MENU_DLSS") ? vmap["VICTORY_MENU_DLSS"] : preset.DlssMode;
-            string fgMode = preset.IsCustom && vmap.ContainsKey("VICTORY_MENU_FRAMEGEN") ? vmap["VICTORY_MENU_FRAMEGEN"] : preset.FrameGen;
+            var vmap = LauncherConfig.ReadXumaSettingsMap();
+            string consoleProf = preset.IsCustom && vmap.ContainsKey("XUMA_MENU_CONSOLE") ? vmap["XUMA_MENU_CONSOLE"] : preset.ConsoleProfile;
+            string seriesXRes = preset.IsCustom && vmap.ContainsKey("XUMA_MENU_RES") ? vmap["XUMA_MENU_RES"] : preset.SeriesXRes;
+            string dlssMode = preset.IsCustom && vmap.ContainsKey("XUMA_MENU_DLSS") ? vmap["XUMA_MENU_DLSS"] : preset.DlssMode;
+            string fgMode = preset.IsCustom && vmap.ContainsKey("XUMA_MENU_FRAMEGEN") ? vmap["XUMA_MENU_FRAMEGEN"] : preset.FrameGen;
             if (string.IsNullOrEmpty(dlssMode)) dlssMode = "quality";
             if (string.IsNullOrEmpty(fgMode)) fgMode = "2";
 
@@ -6113,10 +6113,10 @@ namespace Gta6XumaLauncher
             bool isDilih = runtimeName == "xuma-runtime-dilih.exe";
             bool isAmdPort = runtimeName == "xuma-runtime-amd.exe";
 
-            string exeDir = System.IO.Path.GetDirectoryName(_victoryExe);
+            string exeDir = System.IO.Path.GetDirectoryName(_runtimeExe);
             string gameDir = System.IO.Path.GetDirectoryName(_cfg.GameExePath);
-            string larpCache = System.IO.Path.Combine(LauncherConfig.VictoryHome, isDilih ? "larp-cache-dilih" : "larp-cache");
-            string larpData = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data");
+            string larpCache = System.IO.Path.Combine(LauncherConfig.XumaHome, isDilih ? "larp-cache-dilih" : "larp-cache");
+            string larpData = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data");
             Directory.CreateDirectory(larpCache);
             Directory.CreateDirectory(larpData);
 
@@ -6141,6 +6141,12 @@ namespace Gta6XumaLauncher
                 RedirectStandardInput = redirectOutput || !_cfg.ShowDebugConsole
             };
 
+            // Sync modern settings.ini (read by LarpCity v1.2.6-rc.2 & DILIH v1.2.4.2)
+            if (!isAmdPort)
+            {
+                SyncLarpSettingsIni(larpData, preset, consoleArg, seriesXRes, dlssMode, fgMode, promptsVal, isDilih);
+            }
+
             // Core LARP-XUMA directories & shaders (isolated cache/shaders for DILIH to prevent PSO black screens)
             psi.EnvironmentVariables["LARP_GAME_DIR"] = gameDir;
             psi.EnvironmentVariables["LARP_CACHE_DIR"] = larpCache;
@@ -6148,8 +6154,11 @@ namespace Gta6XumaLauncher
             if (isDilih)
             {
                 string dilihShaderDir = System.IO.Path.Combine(exeDir, "shader-replace-dilih");
+                string fallbackShaderDir = System.IO.Path.Combine(exeDir, "shader-replace");
                 if (Directory.Exists(dilihShaderDir))
                     psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = dilihShaderDir;
+                else if (Directory.Exists(fallbackShaderDir))
+                    psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = fallbackShaderDir;
             }
             else
             {
@@ -6210,7 +6219,7 @@ namespace Gta6XumaLauncher
                 psi.EnvironmentVariables["LARP_TRAINER"] = "1";
             if (_cfg.NvidiaHostFloat && !IsAmdGpu())
                 psi.EnvironmentVariables["LARP_HOST_FLOAT"] = "1";
-            if (!isPreload && _cfg.SkipPipelineHold)
+            if (!isPreload && (_cfg.SkipPipelineHold || isDilih))
                 psi.EnvironmentVariables["LARP_NO_INPUT_HOLD"] = "1";
 
             if (isPreload)
@@ -6239,6 +6248,70 @@ namespace Gta6XumaLauncher
             return psi;
         }
 
+        private void SyncLarpSettingsIni(string larpData, PresetSpec preset, string consoleArg, string seriesXRes, string dlssMode, string fgMode, string promptsVal, bool isDilih)
+        {
+            try
+            {
+                string titleDir = System.IO.Path.Combine(larpData, "7952987A");
+                Directory.CreateDirectory(titleDir);
+                string iniPath = System.IO.Path.Combine(titleDir, "settings.ini");
+
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var order = new List<string>();
+                if (File.Exists(iniPath))
+                {
+                    foreach (string raw in File.ReadAllLines(iniPath, Encoding.UTF8))
+                    {
+                        string line = (raw ?? "").Trim();
+                        if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";")) continue;
+                        int eq = line.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string k = line.Substring(0, eq).Trim();
+                        string v = line.Substring(eq + 1).Trim();
+                        if (!map.ContainsKey(k)) order.Add(k);
+                        map[k] = v;
+                    }
+                }
+
+                Action<string, string> setKey = (k, v) =>
+                {
+                    if (string.IsNullOrEmpty(v)) return;
+                    if (!map.ContainsKey(k)) order.Add(k);
+                    map[k] = v;
+                };
+
+                if (!preset.IsCustom)
+                {
+                    string resStr = string.Equals(consoleArg, "series-x", StringComparison.OrdinalIgnoreCase)
+                        ? (seriesXRes == "1440" ? "2560x1440" : seriesXRes == "2160" ? "3840x2160" : "1920x1080")
+                        : "1920x1080";
+                    setKey("resolution", resStr);
+                    setKey("upscaler", IsAmdGpu() ? "fsr" : "dlss");
+                    string uMode = (dlssMode ?? "quality").Trim().ToLowerInvariant();
+                    if (uMode == "ultra_performance") uMode = "ultra-performance";
+                    setKey("upscaler_mode", uMode);
+                    string fg = (fgMode ?? "off").Trim().ToLowerInvariant();
+                    if (fg == "2" || fg == "2x") setKey("frame_generation", "2x");
+                    else if (fg == "3" || fg == "3x") setKey("frame_generation", "3x");
+                    else if (fg == "0" || fg == "off") setKey("frame_generation", "off");
+                    setKey("frame_generator", IsAmdGpu() ? "fsr" : "dlss");
+                }
+
+                if (!string.IsNullOrEmpty(promptsVal))
+                {
+                    string bp = promptsVal;
+                    if (isDilih && bp == "keyboard") bp = "keys";
+                    setKey("button_prompts", bp);
+                }
+
+                var sb = new StringBuilder();
+                foreach (string k in order)
+                    sb.Append(k).Append('=').AppendLine(map[k]);
+                File.WriteAllText(iniPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
         private async Task RunWarmupAsync(bool fullPreload, bool launchAfter)
         {
             if (_isWarming || _isRunningGame || _isUpdating || _isDownloadingSdk) return;
@@ -6247,7 +6320,7 @@ namespace Gta6XumaLauncher
                 OpenWizard(0);
                 return;
             }
-            if (!File.Exists(_victoryExe))
+            if (!File.Exists(_runtimeExe))
             {
                 MessageBox.Show("Engine xuma-runtime.exe não encontrado ao lado do launcher.", "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
@@ -6356,20 +6429,20 @@ namespace Gta6XumaLauncher
                 OpenWizard(0);
                 return;
             }
-            if (!File.Exists(_victoryExe))
+            if (!File.Exists(_runtimeExe))
             {
-                MessageBox.Show("Engine xuma-runtime.exe não encontrado em:\n" + _victoryExe, "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Engine xuma-runtime.exe não encontrado em:\n" + _runtimeExe, "GTA6-XUMA", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
             var preset = PresetSpec.ById(_cfg.PresetId);
-            if (!File.Exists(LauncherConfig.VictorySettingsPath))
+            if (!File.Exists(LauncherConfig.XumaSettingsPath))
             {
-                WriteVictorySettings(preset.IsCustom ? PresetSpec.ById(_hwReport.RecommendedPresetId) : preset);
+                WriteXumaSettings(preset.IsCustom ? PresetSpec.ById(_hwReport.RecommendedPresetId) : preset);
             }
             else
             {
-                UpdateVictorySettingKeys();
+                UpdateXumaSettingKeys();
             }
 
             string tag = LauncherConfig.SanitizeGamertag(_cfg.PlayerName);
@@ -6377,7 +6450,7 @@ namespace Gta6XumaLauncher
             string promptsVal = LauncherConfig.NormalizeChoice(_cfg.PromptsLayout);
             string localeVal = LocaleHelper.NormalizeLocale(_cfg.GameLocale);
 
-            string larpData = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data");
+            string larpData = System.IO.Path.Combine(LauncherConfig.XumaHome, "larp-data");
             Directory.CreateDirectory(larpData);
 
             _isRunningGame = true;
@@ -6470,7 +6543,7 @@ namespace Gta6XumaLauncher
                 HideProgress();
                 SetButtonsEnabled(true);
                 RefreshReadinessCards();
-                SyncConfigFromVictorySettings();
+                SyncConfigFromXumaSettings();
                 RefreshDetectedControllerAsync();
             }
         }
@@ -6884,6 +6957,7 @@ namespace Gta6XumaLauncher
         }
     }
 }
+
 
 
 
