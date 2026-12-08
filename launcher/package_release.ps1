@@ -34,7 +34,7 @@ if (-not [string]::IsNullOrWhiteSpace($PrebuiltLauncherExe) -and (Test-Path $Pre
 }
 
 # Verify required runtime files (NEVER include game_scarlett_master.exe or .rpf!)
-$requiredFiles = @("larp.exe", "xuma-runtime-amd.exe", "LEIA-ME.txt")
+$requiredFiles = @("larp.exe", "xuma-runtime-amd.exe", "xuma-runtime-dilih.exe", "LEIA-ME.txt")
 foreach ($f in $requiredFiles) {
     $p = Join-Path $distDir $f
     if (-not (Test-Path $p)) {
@@ -67,7 +67,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "mods") | Out-Nul
 $zipName = "GTA6-XUMA-v$Version.zip"
 $zipPath = Join-Path $releasesDir $zipName
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 Remove-Item $stageDir -Recurse -Force
 
 $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash

@@ -14,8 +14,16 @@ use crate::xuma_natives as nat;
 
 const COLUMNS: u16 = 68;
 const VISIBLE_ROWS: usize = 11;
-const TAB_COUNT: usize = 6;
-const TAB_NAMES: [&str; TAB_COUNT] = ["JOGADOR", "VEÍCULOS", "ARMAS", "SKINS", "TELEPORTE", "MUNDO"];
+const TAB_COUNT: usize = 7;
+const TAB_NAMES: [&str; TAB_COUNT] = [
+    "JOGADOR",
+    "VEÍCULOS",
+    "ARMAS",
+    "SKINS",
+    "FÍSICO",
+    "TELEPORTE",
+    "MUNDO",
+];
 
 pub const TOGGLE: u32 = 1 << 0;
 pub const UP: u32 = 1 << 1;
@@ -144,7 +152,7 @@ fn step_wpn_cat(cur: usize, dir: isize) -> usize {
 
 fn tab_len(s: &State) -> usize {
     match s.tab {
-        0 => 10, // Jogador
+        0 => 20, // Jogador
         1 => vehicles_in_cat(s.veh_cat).len().max(1),
         2 => {
             if s.wpn_cat == 0 {
@@ -153,9 +161,10 @@ fn tab_len(s: &State) -> usize {
                 weapons_in_cat(s.wpn_cat - 1).len().max(1)
             }
         }
-        3 => 4, // Skins / Peds
-        4 => 6, // Teleporte
-        _ => 9, // Mundo
+        3 => 9,                             // Skins / Peds / Roupas
+        4 => 8 + nat::BODY_SLIDERS.len(),   // Físico / Shape
+        5 => 6,                             // Teleporte
+        _ => 10,                            // Mundo
     }
 }
 
@@ -217,6 +226,14 @@ pub fn step(actions: u32) -> bool {
                 s.wpn_cat = step_wpn_cat(s.wpn_cat, -1);
                 s.cursor[2] = 0;
             }
+            4 if s.cursor[4] >= 6 => {
+                let r = s.cursor[4];
+                s.note = Some(match r {
+                    6 => nat::body_adjust_group(0, -nat::BODY_STEP),
+                    7 => nat::body_adjust_group(1, -nat::BODY_STEP),
+                    _ => nat::body_adjust(r - 8, -nat::BODY_STEP),
+                });
+            }
             _ => {
                 s.tab = (s.tab + TAB_COUNT - 1) % TAB_COUNT;
             }
@@ -231,6 +248,14 @@ pub fn step(actions: u32) -> bool {
             2 => {
                 s.wpn_cat = step_wpn_cat(s.wpn_cat, 1);
                 s.cursor[2] = 0;
+            }
+            4 if s.cursor[4] >= 6 => {
+                let r = s.cursor[4];
+                s.note = Some(match r {
+                    6 => nat::body_adjust_group(0, nat::BODY_STEP),
+                    7 => nat::body_adjust_group(1, nat::BODY_STEP),
+                    _ => nat::body_adjust(r - 8, nat::BODY_STEP),
+                });
             }
             _ => {
                 s.tab = (s.tab + 1) % TAB_COUNT;
@@ -267,16 +292,35 @@ fn activate(s: &mut State) {
             s.note = Some(nat::set_god_mode(next));
         }
         (0, 1) => s.note = Some(nat::request_heal()),
-        (0, 2) => {
+        (0, 2) => s.note = Some(nat::request_refill_armour()),
+        (0, 3) => s.note = Some(nat::request_add_cash(100_000.0)),
+        (0, 4) => s.note = Some(nat::request_add_cash(1_000_000.0)),
+        (0, 5) => s.note = Some(nat::request_max_attributes()),
+        (0, 6) => s.note = Some(nat::cycle_run_speed()),
+        (0, 7) => s.note = Some(nat::request_super_jump()),
+        (0, 8) => {
+            let next = !nat::no_ragdoll_on();
+            s.note = Some(nat::set_no_ragdoll(next));
+        }
+        (0, 9) => {
+            let next = !nat::inf_breath_on();
+            s.note = Some(nat::set_inf_breath(next));
+        }
+        (0, 10) => s.note = Some(nat::cycle_alpha()),
+        (0, 11) => {
+            let next = !nat::drunk_mode_on();
+            s.note = Some(nat::set_drunk_mode(next));
+        }
+        (0, 12) => {
             let next = !nat::never_wanted_on();
             s.note = Some(nat::set_never_wanted(next));
         }
-        (0, 3) => s.note = Some(nat::request_clear_wanted()),
-        (0, 4) => {
+        (0, 13) => s.note = Some(nat::request_clear_wanted()),
+        (0, 14) => {
             let next = !nat::veh_god_mode_on();
             s.note = Some(nat::set_veh_god_mode(next));
         }
-        (0, 5) => {
+        (0, 15) => {
             let next = !crate::firstperson::on();
             crate::firstperson::set(next);
             s.note = Some(if next {
@@ -285,13 +329,13 @@ fn activate(s: &mut State) {
                 "Primeira Pessoa (FPS) DESATIVADA.".to_owned()
             });
         }
-        (0, 6) => {
+        (0, 16) => {
             let mode = crate::vehicle::cycle_auto_center();
             s.note = Some(format!("Câmera de Veículo: {}", mode.as_str()));
         }
-        (0, 7) => save_slot_now(s, 0),
-        (0, 8) => save_slot_now(s, 1),
-        (0, 9) => save_slot_now(s, 2),
+        (0, 17) => save_slot_now(s, 0),
+        (0, 18) => save_slot_now(s, 1),
+        (0, 19) => save_slot_now(s, 2),
 
         // Tab 1: VEÍCULOS (329 modelos por categoria)
         (1, idx) => {
@@ -325,10 +369,12 @@ fn activate(s: &mut State) {
         }
 
         // Tab 3: SKINS / PEDS
-        (3, 0) => s.note = Some(nat::request_spawn_clone_ped()),
-        (3, 1) => s.note = Some(nat::request_teleport_to_partner()),
-        (3, 2) => s.note = Some(nat::request_clear_spawned_peds()),
-        (3, 3) => {
+        (3, 0) => s.note = Some(nat::request_swap_partner()),
+        (3, 1) => s.note = Some(nat::request_clean_ped()),
+        (3, 2) => s.note = Some(nat::request_spawn_clone_ped()),
+        (3, 3) => s.note = Some(nat::request_teleport_to_partner()),
+        (3, 4) => s.note = Some(nat::request_clear_spawned_peds()),
+        (3, 5) => {
             let n = nat::handler_count();
             s.note = Some(format!(
                 "RAGE Native Invoker: {} ({n} nativos) · XUID {:016X}",
@@ -336,25 +382,43 @@ fn activate(s: &mut State) {
                 crate::modules::xuser::active_xuid()
             ));
         }
+        (3, 6) => s.note = Some(nat::request_strip_outfit()),
+        (3, 7) => s.note = Some(nat::request_restore_outfit()),
+        (3, 8) => s.note = Some(nat::toggle_strip_pubic()),
 
-        // Tab 4: TELEPORTE
-        (4, 0) => s.note = Some(nat::request_teleport_waypoint()),
-        (4, 1) => s.note = Some(nat::request_teleport_vertical(25.0)),
-        (4, 2) => s.note = Some(nat::request_teleport_vertical(-5.0)),
-        (4, 3) => teleport_to_slot(s, 0),
-        (4, 4) => teleport_to_slot(s, 1),
-        (4, 5) => teleport_to_slot(s, 2),
+        // Tab 4: FÍSICO / SHAPE (Presets + Controles Pontuais)
+        (4, 0) => s.note = Some(nat::body_reset_all()),
+        (4, 1) => s.note = Some(nat::body_apply_preset(0)),
+        (4, 2) => s.note = Some(nat::body_apply_preset(1)),
+        (4, 3) => s.note = Some(nat::body_apply_preset(2)),
+        (4, 4) => s.note = Some(nat::body_apply_preset(3)),
+        (4, 5) => s.note = Some(nat::body_apply_preset(4)),
+        (4, 6) => s.note = Some(nat::body_reset_group(0)),
+        (4, 7) => s.note = Some(nat::body_reset_group(1)),
+        (4, idx) => s.note = Some(nat::body_reset_one(idx - 8)),
 
-        // Tab 5: MUNDO
-        (5, 0) => s.note = Some(nat::cycle_clock()),
-        (5, 1) => s.note = Some(nat::toggle_clock_pause()),
-        (5, 2) => s.note = Some(nat::cycle_weather()),
-        (5, 3) => s.note = Some(nat::cycle_timescale()),
-        (5, 4) => s.note = Some(nat::cycle_gravity()),
-        (5, 5) => s.note = Some(nat::request_set_wanted(3)),
-        (5, 6) => s.note = Some(nat::request_set_wanted(5)),
-        (5, 7) => s.note = Some(nat::request_clear_wanted()),
-        (5, 8) => {
+        // Tab 5: TELEPORTE
+        (5, 0) => s.note = Some(nat::request_teleport_waypoint()),
+        (5, 1) => s.note = Some(nat::request_teleport_vertical(25.0)),
+        (5, 2) => s.note = Some(nat::request_teleport_vertical(-5.0)),
+        (5, 3) => teleport_to_slot(s, 0),
+        (5, 4) => teleport_to_slot(s, 1),
+        (5, 5) => teleport_to_slot(s, 2),
+
+        // Tab 6: MUNDO
+        (6, 0) => s.note = Some(nat::cycle_clock()),
+        (6, 1) => s.note = Some(nat::toggle_clock_pause()),
+        (6, 2) => s.note = Some(nat::cycle_weather()),
+        (6, 3) => s.note = Some(nat::cycle_timescale()),
+        (6, 4) => s.note = Some(nat::cycle_gravity()),
+        (6, 5) => {
+            let next = !nat::peds_flee_on();
+            s.note = Some(nat::set_peds_flee(next));
+        }
+        (6, 6) => s.note = Some(nat::request_set_wanted(3)),
+        (6, 7) => s.note = Some(nat::request_set_wanted(5)),
+        (6, 8) => s.note = Some(nat::request_clear_wanted()),
+        (6, 9) => {
             larp_gpu::overlay::perf::toggle();
             s.note = Some("Painel de desempenho (F3) alternado.".to_owned());
         }
@@ -363,19 +427,17 @@ fn activate(s: &mut State) {
 }
 
 fn save_slot_now(s: &mut State, idx: usize) {
-    if let Some(snap) = crate::vehicle::live_player_snapshot() {
-        if let Some(pos) = snap.pos {
-            s.slots[idx] = Some(pos);
-            save_slots(s);
-            s.note = Some(format!(
-                "Slot {} salvo: ({:.1}, {:.1}, {:.1})",
-                idx + 1,
-                pos[0],
-                pos[1],
-                pos[2]
-            ));
-            return;
-        }
+    if let Some(pos) = nat::live_player_pos() {
+        s.slots[idx] = Some(pos);
+        save_slots(s);
+        s.note = Some(format!(
+            "Slot {} salvo: ({:.1}, {:.1}, {:.1})",
+            idx + 1,
+            pos[0],
+            pos[1],
+            pos[2]
+        ));
+        return;
     }
     s.note = Some("Coordenadas indisponíveis (entre no mundo primeiro).".to_owned());
 }
@@ -408,7 +470,7 @@ fn rule() -> Row {
 }
 
 fn render(s: &State) {
-    let snap = crate::vehicle::live_player_snapshot();
+    let live_pos = nat::live_player_pos();
     let mut rows = Vec::new();
 
     // Title & tabs bar
@@ -455,13 +517,9 @@ fn render(s: &State) {
             ],
         ));
     } else {
-        let telem = if let Some(ref sp) = snap {
-            let pos_s = sp
-                .pos
-                .map_or_else(|| "---".to_owned(), |[x, y, z]| format!("{x:.0}, {y:.0}, {z:.0}"));
-            let mode_s = if sp.veh_ptr.is_some() { "VEÍCULO" } else { "A PÉ" };
+        let telem = if let Some([x, y, z]) = live_pos {
             format!(
-                "{mode_s}  |  Pos: ({pos_s})  |  Nativos: {}",
+                "Pos: ({x:.0}, {y:.0}, {z:.0})  |  Nativos: {}",
                 if nat::is_ready() { "OK" } else { "..." }
             )
         } else {
@@ -483,6 +541,28 @@ fn render(s: &State) {
                 if nat::god_mode_on() { Tone::Now } else { Tone::Dim },
             ),
             ("Curar Personagem + Stamina 100%".to_owned(), "APLICAR".to_owned(), Tone::Now),
+            ("Recarregar Armadura / Colete 100%".to_owned(), "APLICAR".to_owned(), Tone::Now),
+            ("Adicionar Dinheiro (+$100.000)".to_owned(), "+$100K".to_owned(), Tone::Now),
+            ("Adicionar Dinheiro (+$1.000.000)".to_owned(), "+$1M".to_owned(), Tone::Now),
+            ("Atributos 100% (Vida/Stamina/Combate/Foco)".to_owned(), "MAX".to_owned(), Tone::Value),
+            ("Super Corrida (Velocidade)".to_owned(), nat::run_speed_label().to_owned(), Tone::Value),
+            ("Super Pulo / Impulso Vertical".to_owned(), "PULAR".to_owned(), Tone::Value),
+            (
+                "Sem Ragdoll (Nunca Cai/Tropeça)".to_owned(),
+                if nat::no_ragdoll_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if nat::no_ragdoll_on() { Tone::Now } else { Tone::Dim },
+            ),
+            (
+                "Respiração Infinita (Água)".to_owned(),
+                if nat::inf_breath_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if nat::inf_breath_on() { Tone::Now } else { Tone::Dim },
+            ),
+            ("Visibilidade / Invisibilidade".to_owned(), nat::alpha_label().to_owned(), Tone::Value),
+            (
+                "Modo Bêbado".to_owned(),
+                if nat::drunk_mode_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if nat::drunk_mode_on() { Tone::Now } else { Tone::Dim },
+            ),
             (
                 "Nunca Procurado (Polícia 0★)".to_owned(),
                 if nat::never_wanted_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
@@ -501,7 +581,7 @@ fn render(s: &State) {
             ),
             (
                 "Câmera Livre em Veículos".to_owned(),
-                crate::vehicle::auto_center_mode().as_str().to_uppercase(),
+                "ALTERNAR".to_owned(),
                 Tone::Value,
             ),
             (
@@ -546,7 +626,9 @@ fn render(s: &State) {
             }
         }
         3 => vec![
-            ("Spawnar Clone / Companheiro na Frente".to_owned(), "SPAWNAR".to_owned(), Tone::Now),
+            ("Alternar Personagem (Jason <-> Lucia)".to_owned(), "TROCAR".to_owned(), Tone::Now),
+            ("Limpar Sangue e Umidade da Roupa".to_owned(), "LIMPAR".to_owned(), Tone::Now),
+            ("Spawnar Clone / Companheiro na Frente".to_owned(), "SPAWNAR".to_owned(), Tone::Value),
             ("Teleportar até o Parceiro (Jason / Lucia)".to_owned(), "IR ATÉ".to_owned(), Tone::Value),
             (
                 "Remover Peds / Clones Spawnados".to_owned(),
@@ -558,8 +640,45 @@ fn render(s: &State) {
                 if nat::is_ready() { format!("{} NATIVOS", nat::handler_count()) } else { "AGUARDANDO".to_owned() },
                 Tone::Dim,
             ),
+            ("Remover Roupas".to_owned(), "APLICAR".to_owned(), Tone::Value),
+            ("Restaurar Outfit Salvo".to_owned(), "RESTAURAR".to_owned(), Tone::Now),
+            (
+                "Pelos Pubianos ao Remover Roupas".to_owned(),
+                if nat::strip_pubic_on() { "REMOVER" } else { "MANTER" }.to_owned(),
+                if nat::strip_pubic_on() { Tone::Later } else { Tone::Dim },
+            ),
         ],
-        4 => vec![
+        4 => {
+            let fmt_slider = |v: f32| -> (String, Tone) {
+                if v.abs() < 0.005 {
+                    ("◄ 0.0 ►".to_owned(), Tone::Dim)
+                } else {
+                    (format!("◄ {v:+.1} ►"), Tone::Value)
+                }
+            };
+            let (fg, fgt) = fmt_slider(nat::body_group_offset(0));
+            let (mg, mgt) = fmt_slider(nat::body_group_offset(1));
+            let mut v = vec![
+                ("Restaurar Corpo Original".to_owned(), "RESETAR".to_owned(), Tone::Now),
+                ("Preset: Atlético / Forte (+Músculo)".to_owned(), "APLICAR".to_owned(), Tone::Value),
+                ("Preset: Fisiculturista / Monstro (Máx)".to_owned(), "APLICAR".to_owned(), Tone::Value),
+                ("Preset: Mais Gordo (+Gordura)".to_owned(), "APLICAR".to_owned(), Tone::Value),
+                ("Preset: Mais Magro (-Gordura)".to_owned(), "APLICAR".to_owned(), Tone::Value),
+                ("Preset: Curvilínea / Volumosa (Lucia)".to_owned(), "APLICAR".to_owned(), Tone::Value),
+                ("Gordura Geral (Corpo Todo)".to_owned(), fg, fgt),
+                ("Músculo Geral (Corpo Todo)".to_owned(), mg, mgt),
+            ];
+            for (i, sl) in nat::BODY_SLIDERS.iter().enumerate() {
+                let (val, tone) = if !nat::body_present(i) {
+                    ("N/A".to_owned(), Tone::Dim)
+                } else {
+                    fmt_slider(nat::body_offset(i))
+                };
+                v.push((sl.label.to_owned(), val, tone));
+            }
+            v
+        }
+        5 => vec![
             ("Teleportar para Ponto Marcado no Mapa".to_owned(), "WAYPOINT".to_owned(), Tone::Now),
             ("Subir Verticalmente (+25m)".to_owned(), "EXECUTAR".to_owned(), Tone::Value),
             ("Descer Verticalmente (-5m)".to_owned(), "EXECUTAR".to_owned(), Tone::Value),
@@ -589,6 +708,11 @@ fn render(s: &State) {
             ("Clima (Alternar)".to_owned(), nat::weather_label().to_owned(), Tone::Value),
             ("Velocidade / Slow-Mo".to_owned(), nat::timescale_label().to_owned(), Tone::Value),
             ("Gravidade do Mundo".to_owned(), nat::gravity_label().to_owned(), Tone::Value),
+            (
+                "Pânico Geral (Todos os NPCs Fogem)".to_owned(),
+                if nat::peds_flee_on() { "ATIVO" } else { "DESLIGADO" }.to_owned(),
+                if nat::peds_flee_on() { Tone::Now } else { Tone::Dim },
+            ),
             ("Definir Polícia: 3 Estrelas".to_owned(), "3★".to_owned(), Tone::Later),
             ("Definir Polícia: 5 Estrelas".to_owned(), "5★".to_owned(), Tone::Later),
             ("Limpar Polícia (0 Estrelas)".to_owned(), "0★".to_owned(), Tone::Now),
@@ -641,6 +765,8 @@ fn render(s: &State) {
     rows.push(rule());
     let footer = if s.tab == 1 || s.tab == 2 {
         "Cima/Baixo: Rolar   Esq/Dir: Categoria   LB/RB ou Q/E: Aba   Enter/A: Usar   F4: Fechar"
+    } else if s.tab == 4 {
+        "Cima/Baixo: Rolar   Esq/Dir: Ajustar   LB/RB ou Q/E: Aba   Enter: Aplicar/Zerar"
     } else {
         "Cima/Baixo: Mover   Esq/Dir ou Q/E: Aba   Enter/A: Aplicar   Esc/F4: Fechar"
     };

@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/contatoluisgibelli-star/GTA6-XUMA/releases/latest">
-    <img src="https://img.shields.io/badge/Baixar-GTA6--XUMA%20v3.2.0-22C55E?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar GTA6-XUMA para Windows" height="40">
+    <img src="https://img.shields.io/badge/Baixar-GTA6--XUMA%20v3.4.0-22C55E?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar GTA6-XUMA para Windows" height="40">
   </a>
   <br><br>
   <a href="https://github.com/contatoluisgibelli-star/GTA6-XUMA/releases">
@@ -55,23 +55,22 @@
 
 ---
 
-## Principais Recursos (v3.0.0)
+## Principais Recursos (v3.4.0)
 
-### 1. Engine `larp-xuma` (base `larp 1.2.3` + Suporte Automático NVIDIA & AMD)
-- **Redução massiva de RAM e VRAM**: consome ~9–10 GB de RAM Commit e ~1,6–6,6 GB de VRAM (ideal para placas de 8 GB como RTX 4060 / 4060 Ti e RX 6600/7600).
-- **Detecção automática NVIDIA vs AMD**:
-  - **NVIDIA GeForce (RTX 20/30/40/50)**: configura DLSS, Reflex, Frame Generation (`ngx` em 8 GB / `streamline` em 12 GB+), `--stream-budget 2000` e alerta/correção nativa de **Shader Heap NVIDIA (`2048 MB`)** direto no Launcher.
-  - **AMD Radeon (RX 6000/7000/9000)**: configura automaticamente FSR Upscaler + FSR Frame Generation, `LARP_HEAP_FIRST_LANE=1`, `LARP_COMPILER_GUARD=1`, `LARP_ANTILAG2=1` e suporte ao motor `larp-amd`.
-- **Sincronização Upstream (`⬇ MOTOR UPSTREAM`)**: busca automaticamente a última versão compatível do `larp` (NVIDIA) ou `larp-amd` (AMD) com backup automático antes de atualizar.
+### 1. Seletor de Motor / Port Integrado (3 Ports com Mod Menu F4 em todos!)
+- **LarpCity `v1.2.6-rc.2` (NVIDIA / Padrão)**: atualizado para a versão mais recente do `larpcity/larp`, com DLSS, Reflex, Frame Generation e nosso Mod Menu `F4` completo.
+- **LarpCity `v1.2.4-AMD` (AMD Radeon)**: otimizado para RX 6000/7000/9000 (FSR + FSR FG + Anti-Lag 2) com o Mod Menu `F4` completo.
+- **DILIH `v1.2.4.2` (`DropItLikeItsHot`)**: port alternativo integrado diretamente no Launcher — escolha livremente em **Configurações → Motor / Port do Jogo**, mantendo o Mod Menu `F4` e Multi-Conta Xbox funcionando em todos!
 - **Warm-Up Silencioso em 2º Plano**: pré-compila os shaders mostrando progresso real (`0% → 100%`) no Launcher sem precisar abrir a janela do jogo.
 
-### 2. XUMA Mod Menu In-Game (`[F4]` ou `RB + D-Pad Esquerda`) — 6 Abas via RAGE Native Invoker Real
-- **Jogador**: Modo Deus (Invencível), Curar + Stamina 100%, Nunca Procurado (`0★`), Limpar Polícia, Veículo Indestrutível + Reparar 100%, Primeira Pessoa, Câmera Livre e 3 Slots de Posição.
+### 2. XUMA Mod Menu In-Game (`[F4]` ou `RB + D-Pad Esquerda`) — 7 Abas via RAGE Native Invoker Real
+- **Jogador**: Modo Deus (Invencível), Curar + Stamina 100%, Armadura 100%, Dinheiro (`+$100K` / `+$1M`), Atributos 100%, Super Corrida, Super Pulo, Sem Ragdoll, Respiração Infinita, Visibilidade, Modo Bêbado, Nunca Procurado (`0★`), Veículo Indestrutível, Primeira Pessoa, Câmera Livre e 3 Slots de Posição.
 - **Veículos (329 modelos em 25 categorias)**: Super, Esportivos, Clássicos, Muscle, SUVs, Motos, Helicópteros, Aviões, Barcos, Polícia/Emergência e mais — com scroll suave e troca rápida de categoria (`← / →`).
 - **Armas (Pacotes + 106 armas em 10 categorias)**: LoadOut Completo, Equip, MELEE, Munição Infinita, Recarregar e todas as 106 armas separadas por categoria.
-- **Skins / Peds**: Spawnar Clone/Companheiro, Teleportar até o Parceiro (Jason/Lucia) e Remover Peds Spawnados.
+- **Skins / Peds / Roupas**: Alternar Personagem (`Jason <-> Lucia`), Limpar Sangue/Umidade, **Remover Roupas** e **Restaurar Outfit Salvo** (com opção de manter ou remover pelos pubianos), Spawnar Clone/Companheiro, Teleportar até o Parceiro e Remover Peds Spawnados.
+- **Físico / Shape (NOVO na v3.4.0)**: Editor corporal em tempo real para o personagem ativo (Jason ou Lucia) com **5 pré-definições rápidas** (*Atlético/Forte*, *Fisiculturista/Monstro*, *Mais Gordo*, *Mais Magro*, *Curvilínea/Volumosa*), **Restaurar Corpo Original**, controles gerais de Gordura/Músculo e **36 controles pontuais** (Peito, Seios, Decote, Bumbum, Quadril, Barriga, Cintura, Braços, Bíceps, Tríceps, Costas, Coxas, Panturrilhas e Pescoço). *Baseado em estudos da comunidade (Modmee / Z-ROX).*
 - **Teleporte**: **Ponto Marcado no Mapa (Waypoint — controle e mouse)** nativo sem voltar atrás + Subir/Descer + 3 Slots.
-- **Mundo**: Hora do Dia, Congelar Relógio, Clima (7 opções), Slow-Mo, Gravidade e Polícia (`3★ / 5★ / 0★`).
+- **Mundo**: Hora do Dia, Congelar Relógio, Clima (7 opções), Slow-Mo, Gravidade, Pânico Geral e Polícia (`3★ / 5★ / 0★`).
 
 ### 3. Multi-Conta Xbox & Gerenciador de Saves
 - **Seletor de Conta Nativo (`[Y]` na tela inicial e no topo do Launcher)**: suporta até 16 contas/perfis locais com saves totalmente isolados (`saves/<XUID>/`) e importação automática da Gamertag do Windows Xbox App.

@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.3.1";
+        public const string Version = "3.4.0";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -1120,6 +1120,8 @@ namespace Gta6XumaLauncher
         public string GameLocale = "";
         public string LauncherLang = "";
         public bool EnableXumaModMenu = true;
+        public string RuntimePort = "auto"; // auto | larp | amd | dilih
+        public bool NvidiaHostFloat = false;
         public bool SkipPipelineHold = false;
         public string UpdateRepo = AppMeta.DefaultUpdateRepo;
         public string LastVersion = "";
@@ -1197,6 +1199,8 @@ namespace Gta6XumaLauncher
                         else if (k == "GAME_LOCALE") cfg.GameLocale = LocaleHelper.NormalizeLocale(v);
                         else if (k == "LAUNCHER_LANG") cfg.LauncherLang = LocaleHelper.NormalizeLocale(v);
                         else if (k == "ENABLE_XUMA_MOD_MENU") cfg.EnableXumaModMenu = (v != "0");
+                        else if (k == "RUNTIME_PORT" && v.Length > 0) cfg.RuntimePort = v.Trim().ToLowerInvariant();
+                        else if (k == "NVIDIA_HOST_FLOAT") cfg.NvidiaHostFloat = (v == "1");
                         else if (k == "SKIP_PIPELINE_HOLD") cfg.SkipPipelineHold = (v == "1");
                         else if (k == "UPDATE_REPO") cfg.UpdateRepo = v;
                     else if (k == "LAST_VERSION") cfg.LastVersion = v;
@@ -1265,6 +1269,8 @@ namespace Gta6XumaLauncher
                 sb.AppendLine("GAME_LOCALE=" + LocaleHelper.NormalizeLocale(GameLocale));
                 sb.AppendLine("LAUNCHER_LANG=" + LocaleHelper.NormalizeLocale(LauncherLang));
                 sb.AppendLine("ENABLE_XUMA_MOD_MENU=" + (EnableXumaModMenu ? "1" : "0"));
+                sb.AppendLine("RUNTIME_PORT=" + (string.IsNullOrWhiteSpace(RuntimePort) ? "auto" : RuntimePort.Trim().ToLowerInvariant()));
+                sb.AppendLine("NVIDIA_HOST_FLOAT=" + (NvidiaHostFloat ? "1" : "0"));
                 sb.AppendLine("SKIP_PIPELINE_HOLD=" + (SkipPipelineHold ? "1" : "0"));
                 sb.AppendLine("UPDATE_REPO=" + (UpdateRepo ?? "").Trim());
                 sb.AppendLine("LAST_VERSION=" + (LastVersion ?? "").Trim());
@@ -1465,6 +1471,16 @@ namespace Gta6XumaLauncher
         private ComboBox _setPromptsBox;
         private ComboBox _setGameLangBox;
         private CheckBox _setTrainerChk;
+        private ComboBox _setPortBox;
+        private readonly string[] _portIds = new[] { "auto", "larp", "amd", "dilih" };
+        private readonly string[] _portLabels = new[]
+        {
+            "Automático (LarpCity v1.2.6 NVIDIA / v1.2.4 AMD)",
+            "LarpCity v1.2.6-rc.2 (NVIDIA / Padrão + Mod Menu F4)",
+            "LarpCity v1.2.4-AMD (AMD Radeon + Mod Menu F4)",
+            "DILIH v1.2.4.2 (DropItLikeItsHot + Mod Menu F4)"
+        };
+        private CheckBox _setHostFloatChk;
         private CheckBox _setNoHoldChk;
         private ComboBox _setUiLangBox;
         private TextBlock _setDetectedHint;
@@ -1539,7 +1555,7 @@ namespace Gta6XumaLauncher
             try
             {
                 bool playing = false;
-                try { playing = Process.GetProcessesByName("larp").Length > 0 || Process.GetProcessesByName("xuma-runtime").Length > 0 || Process.GetProcessesByName("xuma-runtime-amd").Length > 0; } catch { }
+                try { playing = Process.GetProcessesByName("larp").Length > 0 || Process.GetProcessesByName("xuma-runtime").Length > 0 || Process.GetProcessesByName("xuma-runtime-amd").Length > 0 || Process.GetProcessesByName("xuma-runtime-dilih").Length > 0; } catch { }
                 string payload = "{\"id\":\"" + _presenceSessionId + "\",\"state\":\"" + (playing ? "playing" : "launcher") + "\"}";
 
                 string resp = await Task.Run(() =>
@@ -3147,6 +3163,19 @@ namespace Gta6XumaLauncher
             };
             stack.Children.Add(_setUpdateStatus);
 
+            // Motor / Port Selector (LarpCity NVIDIA / LarpCity AMD / DILIH)
+            stack.Children.Add(new TextBlock
+            {
+                Text = "Motor / Port do Jogo (LarpCity NVIDIA, LarpCity AMD ou DILIH):",
+                FontFamily = new FontFamily("Segoe UI Semibold"),
+                FontSize = 12,
+                Foreground = BrushHex("#38BDF8"),
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+            _setPortBox = new ComboBox { Height = 34, FontSize = 12, Margin = new Thickness(0, 0, 0, 10) };
+            foreach (var pl in _portLabels) _setPortBox.Items.Add(pl);
+            stack.Children.Add(_setPortBox);
+
             _setTrainerChk = new CheckBox
             {
                 Content = "Ativar Mod Menu XUMA In-Game (tecla F4 · LARP_TRAINER=1)",
@@ -3329,6 +3358,9 @@ namespace Gta6XumaLauncher
                 if (_setUiLangBox.SelectedIndex >= 0)
                     _cfg.LauncherLang = _uiLangChoices[_setUiLangBox.SelectedIndex].Value;
                 if (_setTrainerChk != null) _cfg.EnableXumaModMenu = _setTrainerChk.IsChecked == true;
+                if (_setPortBox != null && _setPortBox.SelectedIndex >= 0 && _setPortBox.SelectedIndex < _portIds.Length)
+                    _cfg.RuntimePort = _portIds[_setPortBox.SelectedIndex];
+                if (_setHostFloatChk != null) _cfg.NvidiaHostFloat = _setHostFloatChk.IsChecked == true;
                 if (_setNoHoldChk != null) _cfg.SkipPipelineHold = _setNoHoldChk.IsChecked == true;
                 _cfg.Save();
                 UpdateVictorySettingKeys();
@@ -4873,6 +4905,12 @@ namespace Gta6XumaLauncher
             _setGameLangBox.SelectedIndex = LocaleHelper.IndexOf(_gameLocaleChoices, _cfg.GameLocale);
             _setUiLangBox.SelectedIndex = LocaleHelper.IndexOf(_uiLangChoices, _cfg.LauncherLang);
             if (_setTrainerChk != null) _setTrainerChk.IsChecked = _cfg.EnableXumaModMenu;
+            if (_setPortBox != null)
+            {
+                int pi = Array.IndexOf(_portIds, (_cfg.RuntimePort ?? "auto").Trim().ToLowerInvariant());
+                _setPortBox.SelectedIndex = pi >= 0 ? pi : 0;
+            }
+            if (_setHostFloatChk != null) _setHostFloatChk.IsChecked = _cfg.NvidiaHostFloat;
             if (_setNoHoldChk != null) _setNoHoldChk.IsChecked = _cfg.SkipPipelineHold;
             _setDetectedHint.Text = LocaleHelper.T("Detectado agora: ", "Detected now: ", "Detectado ahora: ") + _detectedController.DisplayName;
             _setDetectedHint.Foreground = BrushHex(_detectedController.AccentHex);
@@ -4987,6 +5025,21 @@ namespace Gta6XumaLauncher
         private string ResolveRuntimeExeForGpu()
         {
             string dir = System.IO.Path.GetDirectoryName(_victoryExe) ?? _engineDir;
+            string port = (_cfg != null ? (_cfg.RuntimePort ?? "auto") : "auto").Trim().ToLowerInvariant();
+            if (port == "dilih")
+            {
+                string dilihExe = System.IO.Path.Combine(dir, "xuma-runtime-dilih.exe");
+                if (File.Exists(dilihExe)) return dilihExe;
+            }
+            else if (port == "amd")
+            {
+                string amdExe = System.IO.Path.Combine(dir, "xuma-runtime-amd.exe");
+                if (File.Exists(amdExe)) return amdExe;
+            }
+            else if (port == "larp")
+            {
+                return _victoryExe;
+            }
             if (IsAmdGpu())
             {
                 string amdExe = System.IO.Path.Combine(dir, "xuma-runtime-amd.exe");
@@ -6104,6 +6157,8 @@ namespace Gta6XumaLauncher
             psi.EnvironmentVariables["LARP_GAMERTAG"] = LauncherConfig.SanitizeGamertag(_cfg.PlayerName);
             if (_cfg.EnableXumaModMenu)
                 psi.EnvironmentVariables["LARP_TRAINER"] = "1";
+            if (_cfg.NvidiaHostFloat && !IsAmdGpu())
+                psi.EnvironmentVariables["LARP_HOST_FLOAT"] = "1";
             if (!isPreload && _cfg.SkipPipelineHold)
                 psi.EnvironmentVariables["LARP_NO_INPUT_HOLD"] = "1";
 
