@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.4.0";
+        public const string Version = "3.4.1";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -1471,6 +1471,7 @@ namespace Gta6XumaLauncher
         private ComboBox _setPromptsBox;
         private ComboBox _setGameLangBox;
         private CheckBox _setTrainerChk;
+        private TextBlock _tipsText;
         private ComboBox _setPortBox;
         private readonly string[] _portIds = new[] { "auto", "larp", "amd", "dilih" };
         private readonly string[] _portLabels = new[]
@@ -2499,17 +2500,18 @@ namespace Gta6XumaLauncher
             tipsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             tipsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var tipsText = new TextBlock
+            _tipsText = new TextBlock
             {
-                Text = "Dica: Pressione [F1] no jogo para abrir o Menu Live Control (troca de controle ao vivo, perfil atual, presets e [T] Trim VRAM) e [F3] para telemetria + Top GPU Pass. O layout de botões na tela (PS/Xbox/Nintendo/Teclado/Genérico) muda ao iniciar ou ao reiniciar pelo [R] no F1.",
+                Text = "",
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 11.5,
                 Foreground = BrushHex("#8EA0BA"),
                 TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(tipsText, 0);
-            tipsGrid.Children.Add(tipsText);
+            UpdatePortTipsText();
+            Grid.SetColumn(_tipsText, 0);
+            tipsGrid.Children.Add(_tipsText);
 
             var wizardReopenBtn = new Button
             {
@@ -3360,6 +3362,7 @@ namespace Gta6XumaLauncher
                 if (_setTrainerChk != null) _cfg.EnableXumaModMenu = _setTrainerChk.IsChecked == true;
                 if (_setPortBox != null && _setPortBox.SelectedIndex >= 0 && _setPortBox.SelectedIndex < _portIds.Length)
                     _cfg.RuntimePort = _portIds[_setPortBox.SelectedIndex];
+                UpdatePortTipsText();
                 if (_setHostFloatChk != null) _cfg.NvidiaHostFloat = _setHostFloatChk.IsChecked == true;
                 if (_setNoHoldChk != null) _cfg.SkipPipelineHold = _setNoHoldChk.IsChecked == true;
                 _cfg.Save();
@@ -5048,6 +5051,32 @@ namespace Gta6XumaLauncher
             return _victoryExe;
         }
 
+        private string ActivePortKey()
+        {
+            string exe = System.IO.Path.GetFileName(ResolveRuntimeExeForGpu() ?? "").ToLowerInvariant();
+            if (exe == "xuma-runtime-dilih.exe") return "dilih";
+            if (exe == "xuma-runtime-amd.exe") return "amd";
+            return "larp";
+        }
+
+        private void UpdatePortTipsText()
+        {
+            if (_tipsText == null) return;
+            string port = ActivePortKey();
+            if (port == "amd")
+            {
+                _tipsText.Text = "Motor ativo: LarpCity v1.2.4-AMD  ·  Atalhos no jogo: [F1] Configurações  ·  [F3] Telemetria/FPS  ·  [F4] Mod Menu XUMA  ·  [F2] Pular Pipelines";
+            }
+            else if (port == "dilih")
+            {
+                _tipsText.Text = "Motor ativo: DILIH v1.2.4.2 (DropItLikeItsHot)  ·  Atalhos no jogo: [F10] Configurações  ·  [F9] Telemetria/FPS  ·  [F4] Mod Menu XUMA  ·  [F2] Pular Pipelines";
+            }
+            else
+            {
+                _tipsText.Text = "Motor ativo: LarpCity v1.2.6-rc.2 (NVIDIA)  ·  Atalhos no jogo: [F10] Configurações  ·  [F9] Telemetria/FPS  ·  [F4] Mod Menu XUMA  ·  [F2] Pular Pipelines";
+            }
+        }
+
         private async Task SyncUpstreamEngineAsync()
         {
             if (_isWarming || _isRunningGame || _isUpdating || _isDownloadingSdk) return;
@@ -6079,9 +6108,14 @@ namespace Gta6XumaLauncher
             if (string.IsNullOrEmpty(dlssMode)) dlssMode = "quality";
             if (string.IsNullOrEmpty(fgMode)) fgMode = "2";
 
+            string runtimeExe = ResolveRuntimeExeForGpu();
+            string runtimeName = System.IO.Path.GetFileName(runtimeExe ?? "").ToLowerInvariant();
+            bool isDilih = runtimeName == "xuma-runtime-dilih.exe";
+            bool isAmdPort = runtimeName == "xuma-runtime-amd.exe";
+
             string exeDir = System.IO.Path.GetDirectoryName(_victoryExe);
             string gameDir = System.IO.Path.GetDirectoryName(_cfg.GameExePath);
-            string larpCache = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-cache");
+            string larpCache = System.IO.Path.Combine(LauncherConfig.VictoryHome, isDilih ? "larp-cache-dilih" : "larp-cache");
             string larpData = System.IO.Path.Combine(LauncherConfig.VictoryHome, "larp-data");
             Directory.CreateDirectory(larpCache);
             Directory.CreateDirectory(larpData);
@@ -6096,7 +6130,7 @@ namespace Gta6XumaLauncher
 
             var psi = new ProcessStartInfo
             {
-                FileName = ResolveRuntimeExeForGpu(),
+                FileName = runtimeExe,
                 Arguments = args.ToString().Trim(),
                 WorkingDirectory = exeDir,
                 UseShellExecute = false,
@@ -6107,16 +6141,25 @@ namespace Gta6XumaLauncher
                 RedirectStandardInput = redirectOutput || !_cfg.ShowDebugConsole
             };
 
-            // Core LARP-XUMA directories & shaders
+            // Core LARP-XUMA directories & shaders (isolated cache/shaders for DILIH to prevent PSO black screens)
             psi.EnvironmentVariables["LARP_GAME_DIR"] = gameDir;
             psi.EnvironmentVariables["LARP_CACHE_DIR"] = larpCache;
             psi.EnvironmentVariables["LARP_DATA_DIR"] = larpData;
-            string amdShaderDir = System.IO.Path.Combine(exeDir, "shader-replace-amd");
-            string shaderReplaceDir = (IsAmdGpu() && Directory.Exists(amdShaderDir))
-                ? amdShaderDir
-                : System.IO.Path.Combine(exeDir, "shader-replace");
-            if (Directory.Exists(shaderReplaceDir))
-                psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = shaderReplaceDir;
+            if (isDilih)
+            {
+                string dilihShaderDir = System.IO.Path.Combine(exeDir, "shader-replace-dilih");
+                if (Directory.Exists(dilihShaderDir))
+                    psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = dilihShaderDir;
+            }
+            else
+            {
+                string amdShaderDir = System.IO.Path.Combine(exeDir, "shader-replace-amd");
+                string shaderReplaceDir = ((isAmdPort || IsAmdGpu()) && Directory.Exists(amdShaderDir))
+                    ? amdShaderDir
+                    : System.IO.Path.Combine(exeDir, "shader-replace");
+                if (Directory.Exists(shaderReplaceDir))
+                    psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = shaderReplaceDir;
+            }
 
             string dlssDir = System.IO.Path.Combine(exeDir, "dlss");
             if (Directory.Exists(dlssDir))
@@ -6133,12 +6176,20 @@ namespace Gta6XumaLauncher
             if (Directory.Exists(fsrDir))
                 psi.EnvironmentVariables["LARP_FSR_PATH"] = fsrDir;
 
-            // Language, controls & prompts
+            // Language, controls & prompts (map controller presets -> "pad" and keyboard -> "mnk" for Larp 1.2.6 / DILIH)
             string larpLang = LocaleHelper.ActiveUiLang == "en" ? "en"
                 : LocaleHelper.ActiveUiLang == "es" ? "es" : "pt-BR";
             psi.EnvironmentVariables["LARP_LANGUAGE"] = larpLang;
-            psi.EnvironmentVariables["LARP_CONTROLS"] = ctrlVal;
-            psi.EnvironmentVariables["LARP_PROMPTS"] = promptsVal;
+            string mappedCtrl = ctrlVal;
+            if (ctrlVal == "xbox" || ctrlVal == "playstation" || ctrlVal == "nintendo" || ctrlVal == "generic")
+                mappedCtrl = "pad";
+            else if (ctrlVal == "keyboard")
+                mappedCtrl = "mnk";
+            string mappedPrompts = promptsVal;
+            if (isDilih && promptsVal == "keyboard")
+                mappedPrompts = "keys";
+            psi.EnvironmentVariables["LARP_CONTROLS"] = isAmdPort ? ctrlVal : mappedCtrl;
+            psi.EnvironmentVariables["LARP_PROMPTS"] = mappedPrompts;
 
             // Clean LarpCity v1.2.4 official defaults (avoid experimental FG_HUDLESS / FG_PACE_MADE 0x887A0005 crashes)
             if (IsAmdGpu())
@@ -6333,7 +6384,10 @@ namespace Gta6XumaLauncher
             SetButtonsEnabled(false);
             _playBtnText.Text = "●  EM EXECUÇÃO";
             string gpuTag = IsAmdGpu() ? "AMD FSR 3.1 + Anti-Lag 2" : "NVIDIA DLSS + DXR 1.1";
-            ShowProgress("Iniciando GTA6-XUMA v" + AppMeta.Version + " (" + tag + ")...", "LARP-XUMA Core (" + gpuTag + " — F1: Menu · F3: Métricas · F4: Mod XUMA)...", true, false);
+            string hotkeysTag = ActivePortKey() == "amd"
+                ? "F1: Config · F3: FPS · F4: Mod XUMA"
+                : "F10: Config · F9: FPS · F4: Mod XUMA";
+            ShowProgress("Iniciando GTA6-XUMA v" + AppMeta.Version + " (" + tag + ")...", "LARP-XUMA Core (" + gpuTag + " — " + hotkeysTag + ")...", true, false);
 
             try
             {
@@ -6830,6 +6884,7 @@ namespace Gta6XumaLauncher
         }
     }
 }
+
 
 
 
