@@ -26,7 +26,7 @@ namespace Gta6XumaLauncher
 {
     public static class AppMeta
     {
-        public const string Version = "3.3.0";
+        public const string Version = "3.3.1";
         // Preencha com "seu-usuario/seu-repositorio" para conectar todos os usuarios automaticamente.
         // Tambem pode ser configurado em CONFIG -> Repositorio GitHub (salvo em gta6-xuma-launcher.ini).
         public const string DefaultUpdateRepo = "contatoluisgibelli-star/GTA6-XUMA";
@@ -162,7 +162,7 @@ namespace Gta6XumaLauncher
         public double PagefileGb = 16.0;
         public double CommitLimitGb = 32.0;
         public string TierLabel = "8 GB VRAM / 32 GB RAM";
-        public string RecommendedPresetId = "series-s-720-quality";
+        public string RecommendedPresetId = "series-s";
         public string RecommendedTitle = "8GB/32GB · Series S 720p Quality + FG 2X";
         public string Reason = "Equilíbrio ideal entre nitidez, VRAM e FPS.";
         public string FgAdvice = "DLSS FG 2X / FSR 3 Auto";
@@ -336,40 +336,19 @@ namespace Gta6XumaLauncher
             // o pagefile estiver realmente abaixo de ~15.5 GB OU o commit total abaixo de 38 GB.
             r.LowPagefileWarning = r.PagefileGb < 15.5 || r.CommitLimitGb < 38.0;
 
-            if (vramRounded <= 8 && ramRounded <= 20)
+            if (vramRounded >= 12 && ramRounded > 20)
             {
-                r.TierLabel = string.Format("{0} GB VRAM · {1} GB RAM (Leve 720p)", vramRounded, ramRounded);
-                r.RecommendedPresetId = "series-s-720-16gb";
-                r.RecommendedTitle = "8GB VRAM + 16GB RAM · Series S 720p Quality + FG 2X (Leve)";
-                r.Reason = "Qualidade visual FULL (sem cortes de cabelo/sombras) + EVICT 74% < ROOM 78% + 2 workers para 16 GB RAM.";
-            }
-            else if (ramRounded <= 20)
-            {
-                r.TierLabel = string.Format("{0} GB VRAM · {1} GB RAM (12GB+ / 16GB RAM)", vramRounded, ramRounded);
-                r.RecommendedPresetId = "series-s-720-12g-16g";
-                r.RecommendedTitle = "10–12GB+ VRAM + 16GB RAM · Series S 720p Quality + FG 2X";
-                r.Reason = "Qualidade FULL + folga de VRAM (EVICT 76% < ROOM 82% / Catchup ON) mantendo RAM leve (2 workers) para 16 GB!";
-            }
-            else if (vramRounded >= 16)
-            {
-                r.TierLabel = string.Format("{0} GB VRAM · {1} GB RAM (High-End)", vramRounded, ramRounded);
-                r.RecommendedPresetId = "series-x-1440-ultra";
-                r.RecommendedTitle = "16GB+ VRAM Ultra · Series X 1440p + FG 2X";
-                r.Reason = "Folga total de VRAM e RAM: 1440p nativo Series X, texturas máximas e EVICT 84% < ROOM 88%.";
-            }
-            else if (vramRounded >= 10)
-            {
-                r.TierLabel = string.Format("{0} GB VRAM · {1} GB RAM (Intermediário-Alto)", vramRounded, ramRounded);
-                r.RecommendedPresetId = "series-x-1080-1440";
-                r.RecommendedTitle = "10-12GB VRAM · Series X 1080->1440p + FG 2X";
-                r.Reason = "Assets de Series X em qualidade FULL com Smart Evict 12GB e EVICT 76% < ROOM 84%.";
+                r.TierLabel = string.Format("{0} GB VRAM · {1} GB RAM (Series X)", vramRounded, ramRounded);
+                r.RecommendedPresetId = "series-x";
+                r.RecommendedTitle = "Modo Xbox Series X (Máxima Fidelidade)";
+                r.Reason = "VRAM e RAM com folga para o perfil Xbox Series X oficial. Ajuste DLSS/FSR, Frame Gen e gráficos avançados in-game no menu F1.";
             }
             else
             {
-                r.TierLabel = string.Format("{0} GB VRAM · {1} GB RAM (Recomendado 8GB)", vramRounded, ramRounded);
-                r.RecommendedPresetId = "series-s-720-quality";
-                r.RecommendedTitle = "8GB/32GB · Series S 720p Quality + FG 2X";
-                r.Reason = "Fidelidade visual FULL (cabelo/bordas/sombras limpos) + Engine 29.05 + AMBIENT TILED + EVICT 74% < ROOM 80%!";
+                r.TierLabel = string.Format("{0} GB VRAM · {1} GB RAM (Series S)", vramRounded, ramRounded);
+                r.RecommendedPresetId = "series-s";
+                r.RecommendedTitle = "Modo Xbox Series S (Melhor Desempenho)";
+                r.Reason = "Perfil Xbox Series S oficial sem cortes de streaming de texturas. Ajuste DLSS/FSR, Frame Gen e gráficos avançados in-game no menu F1.";
             }
 
             if (r.LowPagefileWarning)
@@ -1134,7 +1113,7 @@ namespace Gta6XumaLauncher
     public class LauncherConfig
     {
         public string GameExePath = "";
-        public string PresetId = "series-s-720-quality";
+        public string PresetId = "series-s";
         public string PlayerName = "Player";
         public string ControlsMode = "";
         public string PromptsLayout = "";
@@ -1211,7 +1190,7 @@ namespace Gta6XumaLauncher
                         string k = line.Substring(0, eq).Trim();
                         string v = line.Substring(eq + 1).Trim();
                         if (k == "GAME_EXE") cfg.GameExePath = v;
-                        else if (k == "PRESET") cfg.PresetId = (v == "series-s-626-maxfps" || v == "series-s-626-16gb") ? "series-s-720-16gb" : v;
+                        else if (k == "PRESET") cfg.PresetId = v.StartsWith("series-x", StringComparison.OrdinalIgnoreCase) ? "series-x" : "series-s";
                         else if (k == "GAMERTAG" && v.Length > 0) cfg.PlayerName = SanitizeGamertag(v);
                         else if (k == "CONTROLS") cfg.ControlsMode = NormalizeChoice(v);
                         else if (k == "PROMPTS") cfg.PromptsLayout = NormalizeChoice(v);
@@ -1327,21 +1306,21 @@ namespace Gta6XumaLauncher
         {
             new PresetSpec
             {
-                Id = "series-s-720-16gb",
-                Title = "8GB VRAM + 16GB RAM · Series S 720p Quality + FG 2X (Leve)",
-                Subtitle = "720p DLSS Quality · Visual FULL · Held Levels + ReBAR + Decoupled CPU/GPU",
-                Badge = "8GB / 16GB",
+                Id = "series-s",
+                Title = "Modo Xbox Series S — Desempenho (Padrão LarpCity)",
+                Subtitle = "Inicia com --console series-s sem travas de texturas · Ajuste DLSS/FSR, FG e gráficos no F1 in-game",
+                Badge = "SERIES S",
                 ConsoleProfile = "series-s",
-                SeriesSRes = "720",
-                SeriesXRes = "1080to1440",
-                DlssMode = "quality",
-                FrameGen = "2",
-                TexPassMs = "auto",
-                TexStageMs = "16",
-                TexCatchup = "1",
-                EvictPct = "74",
-                EvictLowPct = "64",
-                RoomPct = "80",
+                SeriesSRes = "",
+                SeriesXRes = "",
+                DlssMode = "",
+                FrameGen = "",
+                TexPassMs = "",
+                TexStageMs = "",
+                TexCatchup = "",
+                EvictPct = "",
+                EvictLowPct = "",
+                RoomPct = "",
                 Specular = "",
                 VrsMode = "",
                 ShadowMax = "",
@@ -1352,71 +1331,21 @@ namespace Gta6XumaLauncher
             },
             new PresetSpec
             {
-                Id = "series-s-720-12g-16g",
-                Title = "10–12GB+ VRAM + 16GB RAM · Series S 720p Quality + FG 2X",
-                Subtitle = "720p -> 1080p DLSS Quality · Visual FULL · EVICT 76% < ROOM 82% · 16GB RAM",
-                Badge = "12GB / 16GB",
-                ConsoleProfile = "series-s",
-                SeriesSRes = "720",
-                SeriesXRes = "1080to1440",
-                DlssMode = "quality",
-                FrameGen = "2",
-                TexPassMs = "auto",
-                TexStageMs = "20",
-                TexCatchup = "1",
-                EvictPct = "76",
-                EvictLowPct = "68",
-                RoomPct = "82",
-                Specular = "",
-                VrsMode = "",
-                ShadowMax = "",
-                SmallCull = "",
-                LodScale = "",
-                QuietWaits = "",
-                IsCustom = false
-            },
-            new PresetSpec
-            {
-                Id = "series-s-720-quality",
-                Title = "8GB VRAM + 32GB RAM · Series S 720p Quality + FG 2X",
-                Subtitle = "720p DLSS Quality · Visual FULL · Held Levels + ReBAR + Decoupled CPU/GPU",
-                Badge = "8GB / 32GB",
-                ConsoleProfile = "series-s",
-                SeriesSRes = "720",
-                SeriesXRes = "1080to1440",
-                DlssMode = "quality",
-                FrameGen = "2",
-                TexPassMs = "auto",
-                TexStageMs = "16",
-                TexCatchup = "1",
-                EvictPct = "74",
-                EvictLowPct = "64",
-                RoomPct = "80",
-                Specular = "",
-                VrsMode = "",
-                ShadowMax = "",
-                SmallCull = "",
-                LodScale = "",
-                QuietWaits = "",
-                IsCustom = false
-            },
-            new PresetSpec
-            {
-                Id = "series-x-1080-1440",
-                Title = "10–12GB VRAM · Series X 1080p->1440p + FG 2X",
-                Subtitle = "1080p -> 1440p DLSS Balanced · Visual FULL · Smart Evict 12GB · EVICT 76% < ROOM 84%",
-                Badge = "10–12GB+",
+                Id = "series-x",
+                Title = "Modo Xbox Series X — Máxima Fidelidade (Padrão LarpCity)",
+                Subtitle = "Inicia com --console series-x sem travas de texturas · Ajuste DLSS/FSR, FG e gráficos no F1 in-game",
+                Badge = "SERIES X",
                 ConsoleProfile = "series-x",
-                SeriesSRes = "720",
-                SeriesXRes = "1080to1440",
-                DlssMode = "balanced",
-                FrameGen = "2",
-                TexPassMs = "auto",
-                TexStageMs = "16",
-                TexCatchup = "0",
-                EvictPct = "76",
-                EvictLowPct = "68",
-                RoomPct = "84",
+                SeriesSRes = "",
+                SeriesXRes = "",
+                DlssMode = "",
+                FrameGen = "",
+                TexPassMs = "",
+                TexStageMs = "",
+                TexCatchup = "",
+                EvictPct = "",
+                EvictLowPct = "",
+                RoomPct = "",
                 Specular = "",
                 VrsMode = "",
                 ShadowMax = "",
@@ -1424,62 +1353,14 @@ namespace Gta6XumaLauncher
                 LodScale = "",
                 QuietWaits = "",
                 IsCustom = false
-            },
-            new PresetSpec
-            {
-                Id = "series-x-1440-ultra",
-                Title = "16GB+ VRAM Ultra · Series X 1440p Quality + FG 2X",
-                Subtitle = "1440p Nativo DLSS Quality · EVICT 84% < ROOM 88% · Texturas Máximas",
-                Badge = "16GB+ ULTRA",
-                ConsoleProfile = "series-x",
-                SeriesSRes = "720",
-                SeriesXRes = "1440",
-                DlssMode = "quality",
-                FrameGen = "2",
-                TexPassMs = "16",
-                TexStageMs = "24",
-                TexCatchup = "1",
-                EvictPct = "84",
-                EvictLowPct = "76",
-                RoomPct = "88",
-                Specular = "",
-                VrsMode = "",
-                ShadowMax = "",
-                SmallCull = "",
-                LodScale = "",
-                QuietWaits = "",
-                IsCustom = false
-            },
-            new PresetSpec
-            {
-                Id = "custom",
-                Title = "Personalizado (Custom / Ajustes do F1)",
-                Subtitle = "Mantém intactas todas as configurações editadas no menu F1 in-game",
-                Badge = "CUSTOM",
-                ConsoleProfile = "series-s",
-                SeriesSRes = "720",
-                SeriesXRes = "1080to1440",
-                DlssMode = "quality",
-                FrameGen = "2",
-                TexPassMs = "auto",
-                TexStageMs = "16",
-                TexCatchup = "0",
-                EvictPct = "74",
-                EvictLowPct = "66",
-                RoomPct = "80",
-                Specular = "",
-                VrsMode = "",
-                ShadowMax = "",
-                SmallCull = "",
-                LodScale = "",
-                QuietWaits = "",
-                IsCustom = true
             }
         };
 
         public static PresetSpec ById(string id)
         {
-            return All.FirstOrDefault(p => p.Id == id) ?? All[1];
+            if (!string.IsNullOrEmpty(id) && id.StartsWith("series-x", StringComparison.OrdinalIgnoreCase))
+                return All[1];
+            return All[0];
         }
     }
 
@@ -6158,17 +6039,7 @@ namespace Gta6XumaLauncher
             int ramRounded = _hwReport != null ? (int)Math.Round(_hwReport.RamGb) : 32;
 
             var args = new StringBuilder();
-            args.Append("run \"").Append(_cfg.GameExePath).Append("\" --execute ");
-            if (!preset.IsCustom)
-            {
-                args.Append("--console ").Append(consoleArg).Append(' ');
-                if (preset.Id == "series-s-720-16gb" || (consoleArg == "series-s" && vramRounded <= 8))
-                    args.Append("--stream-budget 2000 ");
-                else if (preset.Id == "series-s-720-12g-16g")
-                    args.Append("--stream-budget 2800 ");
-                else if (preset.Id == "series-x-1080-1440")
-                    args.Append("--stream-budget 3500 ");
-            }
+            args.Append("run \"").Append(_cfg.GameExePath).Append("\" --console ").Append(consoleArg).Append(" --execute");
 
             var psi = new ProcessStartInfo
             {
@@ -6243,61 +6114,17 @@ namespace Gta6XumaLauncher
                 psi.EnvironmentVariables["LARP_SKIP_BINK"] = "all";
             }
 
-            if (vramRounded <= 8)
-                psi.EnvironmentVariables["LARP_KEPT_MIPS_MB"] = "256";
-            else if (vramRounded <= 12)
-                psi.EnvironmentVariables["LARP_KEPT_MIPS_MB"] = "512";
-
-            if (!preset.IsCustom)
+            // Official LarpCity Series S / Series X launch behavior:
+            // Do NOT force --stream-budget, LARP_KEPT_MIPS_MB, LARP_RESOLUTION, LARP_UPSCALER,
+            // LARP_UPSCALER_SCALE or LARP_FRAME_GENERATION — let textures stream freely and let
+            // the user configure advanced graphics/upscaler/FG cleanly in-game via F1.
+            psi.EnvironmentVariables["LARP_DISPLAY_MODE"] = "borderless";
+            psi.EnvironmentVariables["LARP_PRELOAD_THREADS"] = "high";
+            if (!string.Equals(ctrlVal, "pad", StringComparison.OrdinalIgnoreCase))
             {
-                if (consoleArg == "series-x")
-                {
-                    if (string.Equals(seriesXRes, "1440", StringComparison.OrdinalIgnoreCase))
-                        psi.EnvironmentVariables["LARP_RESOLUTION"] = "1440p";
-                    else if (string.Equals(seriesXRes, "1080to1440", StringComparison.OrdinalIgnoreCase))
-                        psi.EnvironmentVariables["LARP_RESOLUTION"] = "1080p";
-                }
-
-                if (IsAmdGpu())
-                {
-                    // On AMD (especially RX 9070 XT), do NOT force FSR Frame Gen via env vars at boot;
-                    // let larp-amd 4.5.1 use its safe defaults and let the user toggle FG inside F10.
-                    if (File.Exists(System.IO.Path.Combine(exeDir, "fsr", "amd_fidelityfx_loader_dx12.dll"))
-                        && !string.Equals(dlssMode, "off", StringComparison.OrdinalIgnoreCase))
-                    {
-                        psi.EnvironmentVariables["LARP_UPSCALER"] = "fsr";
-                    }
-                    psi.EnvironmentVariables["LARP_FRAME_GENERATION"] = "off";
-                }
-                else
-                {
-                    if (string.Equals(dlssMode, "off", StringComparison.OrdinalIgnoreCase))
-                    {
-                        psi.EnvironmentVariables["LARP_UPSCALER"] = "off";
-                    }
-                    else
-                    {
-                        if (IsDlssInstalled())
-                            psi.EnvironmentVariables["LARP_UPSCALER"] = "dlss";
-                        string scale = string.Equals(dlssMode, "dlaa", StringComparison.OrdinalIgnoreCase)
-                            ? "native" : dlssMode.ToLowerInvariant();
-                        psi.EnvironmentVariables["LARP_UPSCALER_SCALE"] = scale;
-                    }
-
-                    string fgTrim = (fgMode ?? "").Trim().ToLowerInvariant();
-                    if (fgTrim == "0" || fgTrim == "off" || fgTrim == "")
-                    {
-                        psi.EnvironmentVariables["LARP_FRAME_GENERATION"] = "off";
-                    }
-                    else
-                    {
-                        string fgVal = fgTrim.EndsWith("x") ? fgTrim : (fgTrim + "x");
-                        psi.EnvironmentVariables["LARP_FRAME_GENERATION"] = fgVal;
-                        // On 8 GB NVIDIA GPUs keep larp's native NGX FG path (lower VRAM than Streamline's 4 back-buffers).
-                        if (vramRounded >= 12 && File.Exists(System.IO.Path.Combine(exeDir, "streamline", "sl.interposer.dll")))
-                            psi.EnvironmentVariables["LARP_FG_BACKEND"] = "streamline";
-                    }
-                }
+                psi.EnvironmentVariables["LARP_MOUSE_CAMERA"] = "direct";
+                psi.EnvironmentVariables["LARP_KEYBOARD_DRIVING"] = "1";
+                psi.EnvironmentVariables["LARP_VEHICLE_AUTO_CENTER"] = "0";
             }
 
             if (!redirectOutput && !_cfg.ShowDebugConsole)
@@ -6948,6 +6775,7 @@ namespace Gta6XumaLauncher
         }
     }
 }
+
 
 
 
